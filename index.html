@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#1e5e2e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>Diligencias GIAT</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; color: #111; background: #f4f4f4; }
+  .hidden { display: none !important; }
+
+  /* Pantalla de acceso (fondo verde, diseño provisional) */
+  #pantallaInicio { min-height: 100vh; background: #1e5e2e; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+  #pantallaInicio h1 { margin: 0 0 6px; font-size: 26px; }
+  #pantallaInicio p { margin: 0 0 40px; opacity: .85; }
+  .big { flex: none; width: 100%; max-width: 320px; font-size: 20px; padding: 16px; border: 0; border-radius: 10px; background: #fff; color: #1e5e2e; font-weight: bold; margin: 8px 0; }
+  .big.alt { background: transparent; color: #fff; border: 2px solid #fff; }
+
+  /* Pantalla de menú */
+  #pantallaMenu { min-height: 100vh; background: #1e5e2e; color: #fff; padding: 16px; }
+  #pantallaMenu h2 { font-size: 20px; margin: 10px 0 24px; }
+
+  header { background: #222; color: #fff; padding: 12px 14px; position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; }
+  header h1 { margin: 0; font-size: 17px; flex: 1; }
+  header button { background: transparent; color: #fff; border: 1px solid #fff; border-radius: 6px; padding: 6px 10px; font-size: 14px; }
+
+  main { padding: 12px; max-width: 640px; margin: 0 auto 120px; }
+  fieldset { border: 1px solid #bbb; background: #fff; border-radius: 8px; margin: 0 0 14px; padding: 12px; }
+  legend { font-weight: bold; padding: 0 6px; }
+  label { display: block; font-size: 14px; margin: 8px 0 3px; }
+  input, select, textarea { width: 100%; font-size: 16px; padding: 10px; border: 1px solid #999; border-radius: 6px; background: #fff; color: #111; }
+  textarea { min-height: 70px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .checks label, .radios label { display: inline-flex; align-items: center; gap: 6px; margin: 6px 14px 6px 0; font-size: 16px; }
+  .checks input, .radios input { width: auto; }
+  .hint { font-size: 13px; color: #555; margin-top: 4px; }
+  .subtit { font-size: 20px; font-weight: bold; margin: 10px 0 6px; }
+  .bar { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid #bbb; padding: 10px; display: flex; gap: 8px; }
+  button { flex: 1; font-size: 16px; padding: 14px; border: 0; border-radius: 8px; background: #222; color: #fff; font-weight: bold; }
+  button.secondary { background: #e5e5e5; color: #111; }
+  #status { position: fixed; top: 60px; left: 10px; right: 10px; background: #111; color: #fff; padding: 10px; border-radius: 8px; display: none; white-space: pre-line; z-index: 6; }
+  #status.error { background: #8b0000; }
+  .out { margin-top: 10px; }
+  .out textarea { min-height: 120px; font-size: 14px; }
+  #salidaFin { display: none; min-height: 100vh; background: #1e5e2e; color: #fff; align-items: center; justify-content: center; text-align: center; padding: 24px; }
+  @media (max-width: 480px) { .row { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<div id="status"></div>
+
+<!-- 1. Acceso -->
+<section id="pantallaInicio">
+  <h1>Diligencias GIAT</h1>
+  <p>Subsector de Lugo</p>
+  <button class="big" id="btnIniciar" type="button">Iniciar</button>
+  <button class="big alt" id="btnSalir" type="button">Salir</button>
+</section>
+
+<!-- Pantalla de salida (si la app no puede cerrarse sola) -->
+<section id="salidaFin"><p>Hasta luego. Puedes cerrar esta ventana.</p></section>
+<div id="errorBox" style="display:none;position:fixed;top:0;left:0;right:0;background:#8b0000;color:#fff;padding:8px;font-size:13px;z-index:99"></div>
+
+<!-- 2. Menú -->
+<section id="pantallaMenu" class="hidden">
+  <header style="background:transparent;padding:0;position:static">
+    <button type="button" id="btnVolverInicio">← Inicio</button>
+  </header>
+  <h2>Selecciona el documento</h2>
+  <button class="big" id="btnDilig384" type="button">Dilig. 384 carretera</button>
+</section>
+
+<!-- 3. Registros: cargar, borrar o crear -->
+<section id="pantallaRegistros" class="hidden">
+<header>
+  <button type="button" id="btnVolverMenuR">← Menú</button>
+  <h1>Registros</h1>
+</header>
+<main>
+  <fieldset>
+    <legend>Registros guardados (<span id="nRegistros">0</span>)</legend>
+    <p class="hint">Se guardan solo en este dispositivo. Exporta el CSV para llevarlos a la base.</p>
+    <button type="button" id="btnNuevo">Nuevo registro</button>
+    <div class="row" style="margin-top:8px">
+      <button type="button" class="secondary" id="exportCsv">Exportar CSV</button>
+      <button type="button" class="secondary" id="importCsv">Importar CSV</button>
+    </div>
+    <input type="file" id="csvFile" accept=".csv,text/csv" class="hidden">
+    <div id="listaRegistros"></div>
+  </fieldset>
+</main>
+</section>
+
+<!-- 4. Formulario de diligencias -->
+<section id="pantallaForm" class="hidden">
+<header>
+  <button type="button" id="btnVolverMenu">← Registros</button>
+  <h1>Dilig. 384 carretera</h1>
+</header>
+<main>
+<form id="f" autocomplete="off" onsubmit="return false">
+
+  <fieldset>
+    <legend>Atestado y actuación</legend>
+    <label for="atestado">Nº de atestado (Diligencias)</label>
+    <input id="atestado">
+    <div class="row">
+      <div><label for="instructor">Instructor (TIP)</label><input id="instructor"></div>
+      <div><label for="secretario">Secretario (TIP)</label><input id="secretario"></div>
+    </div>
+    <div class="row">
+      <div><label for="fechaHechos">Fecha de los hechos</label><input id="fechaHechos" type="date"></div>
+      <div><label for="horaHechos">Hora de los hechos</label><input id="horaHechos" type="time"></div>
+    </div>
+    <label for="lugar">Lugar de los hechos</label>
+    <input id="lugar">
+    <div class="row">
+      <div><label for="municipio">Término municipal</label><input id="municipio"></div>
+      <div><label for="juzgado">Partido judicial</label><input id="juzgado" value="Lugo"></div>
+    </div>
+    <label for="juzgadoN">Nº de plaza (Sección de Instrucción)</label>
+    <input id="juzgadoN" inputmode="numeric">
+    <label for="provInstr">Provincia</label>
+    <select id="provInstr"></select>
+    <div class="row">
+      <div><label for="horaLectura">Hora lectura de derechos</label><input id="horaLectura" type="time"></div>
+      <div><label for="horaEnterado">Hora enterado citación</label><input id="horaEnterado" type="time"></div>
+    </div>
+    <div class="row">
+      <div><label for="diaJRSD">Día de la cita (JRSD)</label><input id="diaJRSD" type="date"></div>
+      <div><label for="horaJRSD">Hora de la cita (JRSD)</label><input id="horaJRSD" type="time"></div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Investigado</legend>
+    <label for="nombre">Nombre y apellidos</label>
+    <input id="nombre">
+    <div class="radios">
+      <label><input type="radio" name="sexo" value="H" checked> Hombre</label>
+      <label><input type="radio" name="sexo" value="M"> Mujer</label>
+    </div>
+    <div class="radios">
+      <label><input type="radio" name="tipoDoc" value="DNI" checked> D.N.I.</label>
+      <label><input type="radio" name="tipoDoc" value="NIE"> N.I.E.</label>
+      <label><input type="radio" name="tipoDoc" value="EXT"> Documento extranjero</label>
+    </div>
+    <label for="nif">Número de documento</label>
+    <input id="nif">
+    <div class="row">
+      <div><label for="fnac">Fecha de nacimiento</label><input id="fnac" type="date"></div>
+      <div><label for="lnac">Lugar de nacimiento</label><input id="lnac"></div>
+    </div>
+    <label for="padres">Hijo de</label>
+    <input id="padres">
+    <label for="domicilio">Domicilio y localidad</label>
+    <input id="domicilio">
+    <div class="row">
+      <div><label for="telefono">Teléfono/s</label><input id="telefono" inputmode="tel"></div>
+      <div><label for="correo">Correo electrónico</label><input id="correo" inputmode="email"></div>
+    </div>
+    <input type="hidden" id="calidad" value="denunciado">
+    <input type="hidden" id="letrado" value="no">
+    <input type="hidden" id="letradoNombre">
+    <input type="hidden" id="colegiado">
+  </fieldset>
+
+  <fieldset>
+    <legend>Delitos (art. 384 CP)</legend>
+    <div class="checks">
+      <label><input type="checkbox" name="delito" value="P"> Sin puntos (SP)</label>
+      <label><input type="checkbox" name="delito" value="J"> Retirada judicial (RJ)</label>
+      <label><input type="checkbox" name="delito" value="N"> Sin permiso nunca obtenido</label>
+    </div>
+    <div id="spBox" class="hidden">
+      <p class="subtit">Datos SP (sin puntos)</p>
+      <label for="spjpt">Jefatura Provincial de Tráfico de</label>
+      <input id="spjpt">
+      <div class="row">
+        <div><label for="spexp">Expediente</label><input id="spexp"></div>
+        <div><label for="spd">Desde</label><input id="spd" type="date"></div>
+      </div>
+      <label for="sph">Hasta</label>
+      <input id="sph" type="date">
+    </div>
+    <div id="rjBox" class="hidden">
+      <p class="subtit">Datos RJ (Retirada judicial)</p>
+      <label for="provPenal">Tribunal de Instancia (Sección Penal)</label>
+      <input id="provPenal" list="listaProvincias">
+      <label for="rjplaza">Nº de plaza (Sección Penal)</label>
+      <input id="rjplaza" inputmode="numeric">
+      <div class="row">
+        <div><label for="rjeje">Ejecutoria nº</label><input id="rjeje"></div>
+        <div><label for="rjd">Desde</label><input id="rjd" type="date"></div>
+      </div>
+      <label for="rjh">Hasta</label>
+      <input id="rjh" type="date">
+    </div>
+    <datalist id="listaProvincias"></datalist>
+  </fieldset>
+
+  <fieldset>
+    <legend>Vehículo e inmovilización</legend>
+    <label for="vehiculo">Vehículo (marca, modelo, matrícula)</label>
+    <input id="vehiculo">
+    <div class="row">
+      <div><label for="horaInmov">Hora de inmovilización</label><input id="horaInmov" type="time"></div>
+      <div><label for="inmoGrua">Grúa</label><input id="inmoGrua"></div>
+    </div>
+    <label for="inmoPers">Se hizo cargo del vehículo</label>
+    <input id="inmoPers">
+    <label for="medidasPersonas">Medidas para personas transportadas</label>
+    <textarea id="medidasPersonas"></textarea>
+  </fieldset>
+
+  <fieldset>
+    <legend>Derechos del investigado</legend>
+    <div id="derechos"></div>
+  </fieldset>
+
+  <div id="out" class="out hidden">
+    <fieldset>
+      <legend>Texto Imbox (para copiar)</legend>
+      <textarea id="imboxTxt" readonly></textarea>
+      <button type="button" class="secondary" id="copyImbox">Copiar Imbox</button>
+    </fieldset>
+    <fieldset>
+      <legend>Texto SIGO (para copiar)</legend>
+      <textarea id="sigoTxt" readonly></textarea>
+      <button type="button" class="secondary" id="copySigo">Copiar SIGO</button>
+    </fieldset>
+  </div>
+</form>
+</main>
+<div class="bar">
+  <button type="button" class="secondary" id="clear">Limpiar</button>
+  <button type="button" class="secondary" id="save">Guardar</button>
+  <button type="button" id="generate">Word</button>
+</div>
+</section>
+
+<script src="vendor/jszip.min.js"></script>
+<script src="template.js"></script>
+<script src="fill.js"></script>
+<script src="app.js"></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    try { navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {}
+  }
+</script>
+</body>
+</html>

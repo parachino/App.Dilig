@@ -1,0 +1,21 @@
+DILIGENCIAS GIAT - APLICACIÓN WEB (PWA)
+
+Contenido de esta carpeta: index.html (pantallas), app.js, fill.js (motor del Word),
+template.js (plantilla), vendor/jszip.min.js, manifest.json, sw.js e icons/.
+
+CÓMO USARLA
+- Móvil (Android o iPhone): publicar la carpeta en un servidor con HTTPS interno.
+  Se abre en el navegador y se elige "Añadir a la pantalla de inicio" / "Instalar".
+  Para que funcione sin cobertura, hay que abrirla con conexión una vez.
+- Windows: con Chrome o Edge, abrir la dirección de la carpeta servida
+  (o http://localhost si se sirve en el propio PC) y pulsar "Instalar aplicación".
+  Abrir index.html directamente desde el disco también funciona, pero sin instalación.
+
+DATOS
+- Los registros se guardan solo en el navegador o en la app de ese dispositivo.
+- Para llevarlos a la base: "Exportar CSV" y luego "Importar CSV" en el otro equipo.
+- Borrar los datos del navegador elimina los registros: exporta antes.
+
+ACTUALIZAR
+Cuando se cambie algo en esta carpeta, subir de nuevo los archivos. Al abrir la app,
+el navegador carga la versión nueva.
