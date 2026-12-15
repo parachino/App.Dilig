@@ -287,6 +287,17 @@
     saltoP.appendChild(saltoR);
     bloque.parentNode.insertBefore(saltoP, bloque);
 
+    // Encabezado de la diligencia de medidas del vehículo: siempre al inicio de página.
+    const medidasP = find(startsWith('DILIGENCIA HACIENDO CONSTAR LAS MEDIDAS'), 'encabezado de medidas del vehículo');
+    let pPr = medidasP.getElementsByTagName('w:pPr')[0];
+    if (!pPr) { pPr = doc.createElementNS(W_NS, 'w:pPr'); medidasP.insertBefore(pPr, medidasP.firstChild); }
+    const pbb = doc.createElementNS(W_NS, 'w:pageBreakBefore');
+    let anchor = null;
+    Array.prototype.forEach.call(pPr.childNodes, function (c) {
+      if (c.nodeType === 1 && ['pStyle', 'keepNext', 'keepLines'].indexOf(c.localName) >= 0) anchor = c;
+    });
+    if (anchor) pPr.insertBefore(pbb, anchor.nextSibling); else pPr.insertBefore(pbb, pPr.firstChild);
+
     // Jefatura Provincial de Tráfico: sin número; Juzgados: denominaciones oficiales.
     replaceAllLiteral(P, 'Resolución de la JPT de {{Spjpt}}', 'Resolución de la Jefatura Provincial de Tráfico de {{Spjpt}}');
     replaceAllLiteral(P, 'del Juzgado o Tribunal Penal {{Rjpenal}}', 'de la {{Rjpenal}}');
@@ -366,9 +377,29 @@
     ART2.forEach(function (s, i) { setParagraphText(artPs[i], s); });
     artPs.slice(ART2.length).forEach(function (p) { if (p.parentNode) p.parentNode.removeChild(p); });
 
-    // 6) Medidas para personas transportadas.
-    replaceLiteral(find(startsWith('Medidas adoptadas en orden'), 'medidas personas'),
-      'transportadas:', 'transportadas: ' + (d.medidasPersonas || ''));
+    // 6a) Inmovilización: solo sale la opción con datos, con guion delante.
+    // Si no hay grúa ni persona que se haga cargo, sale "Inmovilizado en el lugar" (con guion).
+    const inmoP = find(startsWith('Inmovilizado en el lugar'), 'inmovilizado en el lugar');
+    const gruaP = find(startsWith('Retirado del lugar, por los servicios de Grúa'), 'retirado por grúa');
+    const persP = find(startsWith('Se hizo cargo del mismo'), 'se hizo cargo');
+    const hayGrua = !!String(d.inmoGrua || '').trim();
+    const hayPers = !!String(d.inmoPers || '').trim();
+    if (hayGrua) prependText(gruaP, '- '); else toRemove.push(gruaP);
+    if (hayPers) prependText(persP, '- '); else toRemove.push(persP);
+    if (hayGrua || hayPers) toRemove.push(inmoP); else prependText(inmoP, '- ');
+
+    // 6b) Medidas para personas transportadas: la línea solo sale si hay texto.
+    const medidasLineP = find(startsWith('Medidas adoptadas en orden'), 'medidas personas');
+    if (String(d.medidasPersonas || '').trim()) {
+      replaceLiteral(medidasLineP, 'transportadas:', 'transportadas: ' + d.medidasPersonas);
+    } else {
+      toRemove.push(medidasLineP);
+    }
+
+    // 6c) Se quita el resaltado amarillo de la plantilla (Imbox y hoja SIGO).
+    P.forEach(function (p) {
+      tnodes(p, 'highlight').forEach(function (h) { if (h.parentNode) h.parentNode.removeChild(h); });
+    });
 
     // 7) Frase del delito en los textos (se usa en la diligencia, Imbox y SIGO).
     const delitoTexto = joinList(delitos.map(function (k) { return DELITOS[k].phrase; }));
