@@ -377,24 +377,24 @@
     ART2.forEach(function (s, i) { setParagraphText(artPs[i], s); });
     artPs.slice(ART2.length).forEach(function (p) { if (p.parentNode) p.parentNode.removeChild(p); });
 
-    // 6a) Inmovilización: solo sale la opción con datos, con guion delante.
-    // Si no hay grúa ni persona que se haga cargo, sale "Inmovilizado en el lugar" (con guion).
-    const inmoP = find(startsWith('Inmovilizado en el lugar'), 'inmovilizado en el lugar');
-    const gruaP = find(startsWith('Retirado del lugar, por los servicios de Grúa'), 'retirado por grúa');
-    const persP = find(startsWith('Se hizo cargo del mismo'), 'se hizo cargo');
-    const hayGrua = !!String(d.inmoGrua || '').trim();
-    const hayPers = !!String(d.inmoPers || '').trim();
-    if (hayGrua) prependText(gruaP, '- '); else toRemove.push(gruaP);
-    if (hayPers) prependText(persP, '- '); else toRemove.push(persP);
-    if (hayGrua || hayPers) toRemove.push(inmoP); else prependText(inmoP, '- ');
-
-    // 6b) Medidas para personas transportadas: la línea solo sale si hay texto.
-    const medidasLineP = find(startsWith('Medidas adoptadas en orden'), 'medidas personas');
-    if (String(d.medidasPersonas || '').trim()) {
-      replaceLiteral(medidasLineP, 'transportadas:', 'transportadas: ' + d.medidasPersonas);
-    } else {
-      toRemove.push(medidasLineP);
+    // 5c) Cuadro ENTERADO: que "Domicilio:" no parta el ":" a otra línea (se amplía la primera columna).
+    let entTbl = find(function (t) { return t === 'Domicilio:'; }, 'etiqueta Domicilio (enterado)');
+    while (entTbl && entTbl.nodeName !== 'w:tbl') entTbl = entTbl.parentNode;
+    if (entTbl) {
+      tnodes(entTbl, 'gridCol').forEach(function (g) {
+        const w = g.getAttribute('w:w');
+        if (w === '1080') g.setAttributeNS(W_NS, 'w:w', '1700');
+        else if (w === '5370') g.setAttributeNS(W_NS, 'w:w', '4750');
+      });
     }
+
+    // 6) Medidas para personas transportadas.
+    const medidasLineP = find(startsWith('Medidas adoptadas en orden'), 'medidas personas');
+    replaceLiteral(medidasLineP, 'transportadas:', 'transportadas: ' + (d.medidasPersonas || ''));
+    // 6b) Inmovilización y medidas: cada frase lleva "- " delante.
+    ['Inmovilizado en el lugar', 'Retirado del lugar, por los servicios de Grúa', 'Se hizo cargo del mismo']
+      .forEach(function (inicio) { prependText(find(startsWith(inicio), 'frase ' + inicio), '- '); });
+    prependText(medidasLineP, '- ');
 
     // 6c) Se quita el resaltado amarillo de la plantilla (Imbox y hoja SIGO).
     P.forEach(function (p) {
