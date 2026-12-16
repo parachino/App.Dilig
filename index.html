@@ -14,6 +14,8 @@
   * { box-sizing: border-box; }
   body { margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; color: #1d2b25; background: #eef2f0; }
   .hidden { display: none !important; }
+  /* Campos que solo usa el Dilig 384 COMPLETO: ocultos en el modo carretera */
+  body.modo-carretera .solo-completo { display: none !important; }
 
   /* Paleta: verde institucional y dorado (como la app de sellado) */
   /* Portada y menú: degradado verde con logotipo y título dorado */
@@ -122,7 +124,7 @@
   <h1>Datos guardados</h1>
 </header>
 <main>
-  <fieldset>
+  <fieldset class="solo-completo">
     <legend>Datos de la unidad (fijos para todos los documentos)</legend>
     <label for="unidadDenominacion">Denominación de la unidad</label>
     <input id="unidadDenominacion" placeholder="SUBSECTOR DE LUGO">
@@ -285,18 +287,17 @@
     <legend>Vehículo e inmovilización</legend>
     <label for="selVehiculo">Cargar vehículo guardado</label>
     <select id="selVehiculo"></select>
-    <label for="vehiculo">Vehículo (marca y modelo)</label>
-    <input id="vehiculo">
     <label for="matricula">Matrícula</label>
     <input id="matricula">
-    <div class="row">
+    <div class="solo-completo"><div class="row">
       <div><label for="vehTipo">Tipo de vehículo</label><input id="vehTipo" placeholder="Turismo"></div>
       <div><label for="vehColor">Color</label><input id="vehColor"></div>
-    </div>
+    </div></div>
     <div class="row">
       <div><label for="vehMarca">Marca</label><input id="vehMarca"></div>
       <div><label for="vehModelo">Modelo</label><input id="vehModelo"></div>
     </div>
+    <div class="solo-completo">
     <label><input type="checkbox" id="titularMismo" checked> El titular del vehículo es el conductor</label>
     <div id="titBox" class="hidden">
       <label for="relacionVeh">Relación del conductor con el vehículo</label>
@@ -310,6 +311,7 @@
       <label for="titTelefono">Titular: teléfono</label>
       <input id="titTelefono" inputmode="tel">
     </div>
+    </div>
     <button type="button" class="secondary" id="btnGuardarVeh">Guardar vehículo</button>
     <div class="row">
       <div><label for="horaInmov">Hora de inmovilización</label><input id="horaInmov" type="time"></div>
@@ -321,7 +323,7 @@
     <textarea id="medidasPersonas"></textarea>
   </fieldset>
 
-  <fieldset>
+  <fieldset class="solo-completo">
     <legend>Permiso de conducción</legend>
     <div class="row">
       <div><label for="permClase">Permiso: clase</label><input id="permClase"></div>
@@ -335,7 +337,7 @@
     <input id="permRestr">
   </fieldset>
 
-  <fieldset>
+  <fieldset class="solo-completo">
     <legend>Documentación del vehículo</legend>
     <label for="fechaPermisoCirc">Permiso de circulación: fecha</label>
     <input id="fechaPermisoCirc" type="date">
@@ -360,7 +362,7 @@
     <div id="derechos"></div>
   </fieldset>
 
-  <fieldset>
+  <fieldset class="solo-completo">
     <legend>Antecedentes (solo Dilig 384 COMPLETO)</legend>
     <label for="ant1">Requisitorias o resoluciones judiciales</label><input id="ant1" value="No comprobado.">
     <label for="ant2">Base de Delincuencia de la Guardia Civil</label><input id="ant2" value="No constan.">

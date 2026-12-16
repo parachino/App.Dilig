@@ -28,7 +28,7 @@
     'nombre', 'sexo', 'tipoDoc', 'nif', 'fnac', 'lnac', 'padres', 'domicilio', 'telefono', 'correo',
     'calidad', 'letrado', 'letradoNombre', 'colegiado', 'delitos',
     'spJpt', 'spExp', 'spDesde', 'spHasta', 'provPenal', 'rjPlaza', 'rjEjecutoria', 'rjDesde', 'rjHasta',
-    'vehiculo', 'matricula', 'vehTipo', 'vehMarca', 'vehModelo', 'vehColor', 'relacionVeh', 'titNombre', 'titNif', 'titDomicilio', 'titTelefono',
+    'matricula', 'vehTipo', 'vehMarca', 'vehModelo', 'vehColor', 'relacionVeh', 'titNombre', 'titNif', 'titDomicilio', 'titTelefono',
     'horaInmov', 'inmoGrua', 'inmoPers', 'medidasPersonas', 'atInv', 'atVeh',
     'permClase', 'permJpt', 'permFecha', 'permValidez', 'permRestr', 'fechaPermisoCirc',
     'itvLugar', 'itvFecha', 'itvValidez', 'soaCompania', 'soaPoliza', 'soaDesde', 'soaHasta',
@@ -153,6 +153,7 @@
   // Convierte el registro plano en los datos que usa el motor del Word.
   function toDocData(rec) {
     return Object.assign({}, rec, {
+      vehiculo: etiquetaVeh(rec),
       delitos: rec.delitos ? rec.delitos.split('|').filter(Boolean) : [],
       sp: { jpt: rec.spJpt, exp: rec.spExp, desde: rec.spDesde, hasta: rec.spHasta },
       rj: { plaza: rec.rjPlaza, ejecutoria: rec.rjEjecutoria, desde: rec.rjDesde, hasta: rec.rjHasta },
@@ -431,7 +432,13 @@
     refreshVisibility();
   }
 
+  // Muestra solo los campos de cada documento: carretera o COMPLETO.
+  function aplicarModo() {
+    document.body.classList.toggle('modo-carretera', modoDoc !== 'completo');
+  }
+
   function mostrarRegistros() {
+    aplicarModo();
     renderRecords();
     mostrar('pantallaRegistros');
   }
@@ -501,12 +508,24 @@
     status('Investigado cargado');
   }
 
+  // Marca y modelo juntos solo para mostrarlos en listas.
+  function etiquetaVeh(v) {
+    return [v.vehMarca, v.vehModelo].filter(Boolean).join(' ');
+  }
+  // Datos del vehículo guardado (las versiones antiguas solo tenían "vehiculo" junto).
+  function aplicarVehiculo(rec, dato) {
+    rec.vehTipo = dato.vehTipo || '';
+    rec.vehColor = dato.vehColor || '';
+    rec.vehMarca = dato.vehMarca || dato.vehiculo || '';
+    rec.vehModelo = dato.vehModelo || '';
+  }
+
   function guardarVehiculo() {
     const rec = readRecord();
     const mat = claveMatricula(rec.matricula);
     if (!mat) return status('Escribe la matrícula para guardar el vehículo', true);
     const veh = leerLib(KEY_VEH, {});
-    veh[mat] = { matricula: mat, vehiculo: rec.vehiculo || '' };
+    veh[mat] = { matricula: mat, vehiculo: etiquetaVeh(rec), vehTipo: rec.vehTipo || '', vehMarca: rec.vehMarca || '', vehModelo: rec.vehModelo || '', vehColor: rec.vehColor || '' };
     if (!guardarLib(KEY_VEH, veh)) return;
     if (rec.atestado) {
       const at = leerAtBoxes();
@@ -522,7 +541,7 @@
     if (!dato) return status('No encuentro ese vehículo', true);
     const rec = readRecord();
     rec.matricula = dato.matricula;
-    rec.vehiculo = dato.vehiculo || '';
+    aplicarVehiculo(rec, dato);
     writeRecord(rec);
     status('Vehículo cargado');
   }
@@ -696,7 +715,7 @@
       const dato = leerLib(KEY_VEH, {})[clave];
       if (!dato) return status('No encuentro ese vehículo', true);
       rec.matricula = dato.matricula;
-      rec.vehiculo = dato.vehiculo || '';
+      aplicarVehiculo(rec, dato);
     }
     writeRecord(rec);
     setVolver('datos');
@@ -743,7 +762,7 @@
 
 
   // ---- Exportar e importar la biblioteca (investigados, vehículos y vínculos) en un CSV ----
-  const LIB_FIELDS = ['tipo', 'nif', 'matricula', 'nombre', 'sexo', 'tipoDoc', 'fnac', 'lnac', 'padres', 'domicilio', 'telefono', 'correo', 'vehiculo', 'unidadDenominacion', 'unidadGrupo', 'unidadPostal', 'unidadPostal2', 'unidadTel', 'unidadTel2', 'unidadFax', 'unidadCorreo'];
+  const LIB_FIELDS = ['tipo', 'nif', 'matricula', 'nombre', 'sexo', 'tipoDoc', 'fnac', 'lnac', 'padres', 'domicilio', 'telefono', 'correo', 'unidadDenominacion', 'unidadGrupo', 'unidadPostal', 'unidadPostal2', 'unidadTel', 'unidadTel2', 'unidadFax', 'unidadCorreo'];
 
   function exportLibrary() {
     const inv = leerLib(KEY_INV, {});
@@ -845,6 +864,7 @@
     $('btnVolverInicio').addEventListener('click', function () { mostrar('pantallaInicio'); });
     $('btnDilig384').addEventListener('click', function () { modoDoc = 'dilig384'; mostrarRegistros(); });
     $('btnDilig384C').addEventListener('click', function () { modoDoc = 'completo'; mostrarRegistros(); });
+    aplicarModo();
     $('btnVolverMenuR').addEventListener('click', function () { mostrar('pantallaMenu'); });
     $('btnVolverMenu').addEventListener('click', volverDesdeFormulario);
     $('btnExportLib').addEventListener('click', exportLibrary);
