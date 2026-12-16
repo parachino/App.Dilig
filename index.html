@@ -52,6 +52,11 @@
   button.primary { background: #e0b94c; border-color: #e0b94c; color: #073d33; }
   button.secondary { background: #fff; color: #073d33; border-color: #073d33; }
   #btnNuevo { width: 100%; }
+  .item { border: 1px solid #c9d6cf; border-radius: 12px; padding: 10px; margin: 8px 0; background: #fff; }
+  .item .titulo { font-weight: bold; color: #073d33; margin-bottom: 4px; }
+  .item button { margin-top: 8px; width: 100%; }
+  .check { display: flex; align-items: center; gap: 6px; margin: 4px 0; font-size: 15px; color: #1d2b25; }
+  .check input { width: auto; }
 
   #status { position: fixed; top: 64px; left: 10px; right: 10px; background: #073d33; color: #fff; padding: 10px; border-radius: 12px; display: none; white-space: pre-line; z-index: 6; }
   #status.error { background: #8b0000; }
@@ -85,6 +90,8 @@
   </header>
   <h2>Selecciona el documento</h2>
   <button class="big" id="btnDilig384" type="button">Dilig. 384 carretera</button>
+  <button class="big" id="btnDilig384C" type="button">Dilig 384 COMPLETO</button>
+  <button class="big alt" id="btnDatos" type="button">Datos guardados</button>
 </section>
 
 <!-- 3. Registros: cargar, borrar o crear -->
@@ -108,6 +115,55 @@
 </main>
 </section>
 
+<!-- 3b. Datos guardados: investigados y vehículos -->
+<section id="pantallaDatos" class="hidden">
+<header>
+  <button type="button" id="btnVolverMenuD">← Menú</button>
+  <h1>Datos guardados</h1>
+</header>
+<main>
+  <fieldset>
+    <legend>Datos de la unidad (fijos para todos los documentos)</legend>
+    <label for="unidadDenominacion">Denominación de la unidad</label>
+    <input id="unidadDenominacion" placeholder="SUBSECTOR DE LUGO">
+    <label for="unidadGrupo">Grupo</label>
+    <input id="unidadGrupo" placeholder="GRUPO GIAT">
+    <label for="unidadPostal">Dirección postal (línea 1)</label>
+    <input id="unidadPostal">
+    <label for="unidadPostal2">Dirección postal (línea 2)</label>
+    <input id="unidadPostal2">
+    <div class="row">
+      <div><label for="unidadTel">Teléfono</label><input id="unidadTel" inputmode="tel"></div>
+      <div><label for="unidadTel2">Teléfono 2</label><input id="unidadTel2" inputmode="tel"></div>
+    </div>
+    <div class="row">
+      <div><label for="unidadFax">Fax</label><input id="unidadFax" inputmode="tel"></div>
+      <div><label for="unidadCorreo">Correo electrónico</label><input id="unidadCorreo" inputmode="email"></div>
+    </div>
+    <button type="button" class="primary" id="btnGuardarUnidad">Guardar datos de la unidad</button>
+  </fieldset>
+  <fieldset>
+    <legend>Acciones</legend>
+    <button type="button" class="primary" id="btnNuevoForm">Abrir formulario en blanco</button>
+    <div class="row" style="margin-top:8px">
+      <button type="button" class="secondary" id="btnExportLib">Exportar biblioteca</button>
+      <button type="button" class="secondary" id="btnImportLib">Importar biblioteca</button>
+    </div>
+    <input type="file" id="libFile" accept=".csv,text/csv" class="hidden">
+  </fieldset>
+  <fieldset>
+    <legend>Investigados (<span id="nInvestigados">0</span>)</legend>
+    <p class="hint">Identificados por NIF/NIE. Marca los vehículos que tiene vinculados.</p>
+    <div id="listaInvestigados"></div>
+  </fieldset>
+  <fieldset>
+    <legend>Vehículos (<span id="nVehiculos">0</span>)</legend>
+    <p class="hint">Identificados por matrícula.</p>
+    <div id="listaVehiculos"></div>
+  </fieldset>
+</main>
+</section>
+
 <!-- 4. Formulario de diligencias -->
 <section id="pantallaForm" class="hidden">
 <header>
@@ -116,6 +172,12 @@
 </header>
 <main>
 <form id="f" autocomplete="off" onsubmit="return false">
+
+  <fieldset>
+    <legend>Personas y vehículos de este atestado</legend>
+    <p class="hint">Marca los investigados y vehículos que forman parte de este atestado. Se guardan con el registro.</p>
+    <div id="atBox"></div>
+  </fieldset>
 
   <fieldset>
     <legend>Atestado y actuación</legend>
@@ -133,7 +195,7 @@
     <input id="lugar">
     <div class="row">
       <div><label for="municipio">Término municipal</label><input id="municipio"></div>
-      <div><label for="juzgado">Partido judicial</label><input id="juzgado" value="Lugo"></div>
+      <div><label for="juzgado">Partido judicial</label><input id="juzgado"></div>
     </div>
     <label for="juzgadoN">Nº de plaza (Sección de Instrucción)</label>
     <input id="juzgadoN" inputmode="numeric">
@@ -141,16 +203,18 @@
     <select id="provInstr"></select>
     <div class="row">
       <div><label for="horaLectura">Hora lectura de derechos</label><input id="horaLectura" type="time"></div>
-      <div><label for="horaEnterado">Hora enterado citación</label><input id="horaEnterado" type="time"></div>
+      <div><label for="diaJRSD">Día de la cita (JRSD)</label><input id="diaJRSD" type="date"></div>
     </div>
     <div class="row">
-      <div><label for="diaJRSD">Día de la cita (JRSD)</label><input id="diaJRSD" type="date"></div>
       <div><label for="horaJRSD">Hora de la cita (JRSD)</label><input id="horaJRSD" type="time"></div>
+      <div><label for="horaEnterado">Hora enterado citación</label><input id="horaEnterado" type="time"></div>
     </div>
   </fieldset>
 
   <fieldset>
     <legend>Investigado</legend>
+    <label for="selInvestigado">Cargar investigado del atestado</label>
+    <select id="selInvestigado"></select>
     <label for="nombre">Nombre y apellidos</label>
     <input id="nombre">
     <div class="radios">
@@ -176,6 +240,7 @@
       <div><label for="telefono">Teléfono/s</label><input id="telefono" inputmode="tel"></div>
       <div><label for="correo">Correo electrónico</label><input id="correo" inputmode="email"></div>
     </div>
+    <button type="button" class="secondary" id="btnGuardarInv">Guardar investigado</button>
     <input type="hidden" id="calidad" value="denunciado">
     <input type="hidden" id="letrado" value="no">
     <input type="hidden" id="letradoNombre">
@@ -218,8 +283,34 @@
 
   <fieldset>
     <legend>Vehículo e inmovilización</legend>
-    <label for="vehiculo">Vehículo (marca, modelo, matrícula)</label>
+    <label for="selVehiculo">Cargar vehículo guardado</label>
+    <select id="selVehiculo"></select>
+    <label for="vehiculo">Vehículo (marca y modelo)</label>
     <input id="vehiculo">
+    <label for="matricula">Matrícula</label>
+    <input id="matricula">
+    <div class="row">
+      <div><label for="vehTipo">Tipo de vehículo</label><input id="vehTipo" placeholder="Turismo"></div>
+      <div><label for="vehColor">Color</label><input id="vehColor"></div>
+    </div>
+    <div class="row">
+      <div><label for="vehMarca">Marca</label><input id="vehMarca"></div>
+      <div><label for="vehModelo">Modelo</label><input id="vehModelo"></div>
+    </div>
+    <label><input type="checkbox" id="titularMismo" checked> El titular del vehículo es el conductor</label>
+    <div id="titBox" class="hidden">
+      <label for="relacionVeh">Relación del conductor con el vehículo</label>
+      <input id="relacionVeh">
+      <div class="row">
+        <div><label for="titNombre">Titular: nombre y apellidos</label><input id="titNombre"></div>
+        <div><label for="titNif">Titular: NIF</label><input id="titNif"></div>
+      </div>
+      <label for="titDomicilio">Titular: domicilio</label>
+      <input id="titDomicilio">
+      <label for="titTelefono">Titular: teléfono</label>
+      <input id="titTelefono" inputmode="tel">
+    </div>
+    <button type="button" class="secondary" id="btnGuardarVeh">Guardar vehículo</button>
     <div class="row">
       <div><label for="horaInmov">Hora de inmovilización</label><input id="horaInmov" type="time"></div>
       <div><label for="inmoGrua">Grúa</label><input id="inmoGrua"></div>
@@ -231,10 +322,53 @@
   </fieldset>
 
   <fieldset>
+    <legend>Permiso de conducción</legend>
+    <div class="row">
+      <div><label for="permClase">Permiso: clase</label><input id="permClase"></div>
+      <div><label for="permJpt">Permiso: JPT que lo expidió</label><input id="permJpt"></div>
+    </div>
+    <div class="row">
+      <div><label for="permFecha">Permiso: fecha de expedición</label><input id="permFecha" type="date"></div>
+      <div><label for="permValidez">Permiso: válido hasta</label><input id="permValidez" type="date"></div>
+    </div>
+    <label for="permRestr">Permiso: restricciones</label>
+    <input id="permRestr">
+  </fieldset>
+
+  <fieldset>
+    <legend>Documentación del vehículo</legend>
+    <label for="fechaPermisoCirc">Permiso de circulación: fecha</label>
+    <input id="fechaPermisoCirc" type="date">
+    <div class="row">
+      <div><label for="itvLugar">ITV: lugar</label><input id="itvLugar"></div>
+      <div><label for="itvFecha">ITV: última inspección</label><input id="itvFecha" type="date"></div>
+    </div>
+    <label for="itvValidez">ITV: válida hasta</label>
+    <input id="itvValidez" type="date">
+    <label for="soaCompania">SOA: compañía aseguradora</label>
+    <input id="soaCompania">
+    <div class="row">
+      <div><label for="soaPoliza">SOA: nº de póliza (o se desconoce)</label><input id="soaPoliza"></div>
+      <div><label for="soaDesde">SOA: desde</label><input id="soaDesde" type="date"></div>
+    </div>
+    <label for="soaHasta">SOA: hasta</label>
+    <input id="soaHasta" type="date">
+  </fieldset>
+
+  <fieldset>
     <legend>Derechos del investigado</legend>
     <div id="derechos"></div>
   </fieldset>
 
+  <fieldset>
+    <legend>Antecedentes (solo Dilig 384 COMPLETO)</legend>
+    <label for="ant1">Requisitorias o resoluciones judiciales</label><input id="ant1" value="No comprobado.">
+    <label for="ant2">Base de Delincuencia de la Guardia Civil</label><input id="ant2" value="No constan.">
+    <label for="ant3">Base de Datos de Señalamientos Nacionales (BDSN)</label><input id="ant3" value="No constan.">
+    <label for="ant4">Base Schengen (SIS)</label><input id="ant4" value="No constan.">
+    <label for="ant5">Base de Datos de la DGT (retiradas de permiso de conducción)</label><input id="ant5" value="No constan.">
+    <label for="ant6">Antecedentes en bases de otros cuerpos policiales</label><textarea id="ant6" rows="3">No constan datos en vigor en las bases de datos de Policía Nacional, Mossos d’escuadra, Ertzaintza y Policía Foral de Navarra.</textarea>
+  </fieldset>
   <div id="out" class="out hidden">
     <fieldset>
       <legend>Texto Imbox (para copiar)</legend>
@@ -258,6 +392,7 @@
 
 <script src="vendor/jszip.min.js"></script>
 <script src="template.js"></script>
+<script src="template_completo.js"></script>
 <script src="fill.js"></script>
 <script src="app.js"></script>
 <script>

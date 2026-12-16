@@ -1,7 +1,7 @@
 // Service worker: guarda la aplicación en el dispositivo para usarla sin conexión.
-const VERSION = 'diligencias-v4';
+const VERSION = 'diligencias-v7';
 const ASSETS = [
-  './', './index.html', './app.js', './fill.js', './template.js',
+  './', './index.html', './app.js', './fill.js', './template.js', './template_completo.js',
   './vendor/jszip.min.js', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'
 ];
 

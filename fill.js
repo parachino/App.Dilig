@@ -226,7 +226,7 @@
       atestado: 'Nº de atestado (Diligencias)', instructor: 'Instructor (TIP)', secretario: 'Secretario (TIP)',
       nombre: 'Nombre y apellidos', nif: 'NIF/NIE/documento', fechaHechos: 'Fecha de los hechos',
       horaHechos: 'Hora de los hechos', lugar: 'Lugar de los hechos', municipio: 'Término municipal',
-      juzgado: 'Partido judicial', juzgadoN: 'Nº de plaza (Sección de Instrucción)', vehiculo: 'Vehículo'
+      juzgadoN: 'Nº de plaza (Sección de Instrucción)', vehiculo: 'Vehículo'
     };
     Object.keys(req).forEach(function (k) {
       if (!d[k] || !String(d[k]).trim()) errors.push('Falta: ' + req[k]);
@@ -323,12 +323,22 @@
     // Jefatura Provincial de Tráfico: sin número; Juzgados: denominaciones oficiales.
     replaceAllLiteral(P, 'Resolución de la JPT de {{Spjpt}}', 'Resolución de la Jefatura Provincial de Tráfico de {{Spjpt}}');
     replaceAllLiteral(P, 'del Juzgado o Tribunal Penal {{Rjpenal}}', 'de la {{Rjpenal}}');
-    const provI = d.provInstr || 'Lugo';
-    const provP = d.provPenal || 'Lugo';
+    // Sin provincia en el formulario, la frase tampoco pone provincia.
+    const provI = d.provInstr || '';
+    const provP = d.provPenal || '';
+    const sufI = provI ? ' de ' + provI : '';
+    const parI = provI ? ' (' + provI + ')' : '';
+    const sufP = provP ? ' de ' + provP : '';
+    const parP = provP ? ' (' + provP + ')' : '';
     replaceAllLiteral(P, 'en el juzgado de Instrucción Nº{{JuzgadoN}} de {{Juzgado}}  sito en {{Juzgado}} (LUGO)',
-      'en la Sección de Instrucción del Tribunal de Instancia de ' + provI + ' plaza N° {{JuzgadoN}} (' + provI + ')');
+      'en la Sección de Instrucción del Tribunal de Instancia' + sufI + ' plaza N° {{JuzgadoN}}' + parI);
+    // Sin partido judicial en el formulario, el documento tampoco lo pone.
+    if (!d.juzgado) {
+      replaceAllLiteral(P, ' y partido judicial de {{Juzgado}}', '');
+      replaceAllLiteral(P, ' y partido Judicial de {{Juzgado}}', '');
+    }
     replaceAllLiteral(P, 'al Juzgado de Instrucción Nº{{JuzgadoN}} de {{Juzgado}}',
-      'a la Sección de Instrucción del Tribunal de Instancia de ' + provI + ' plaza N° {{JuzgadoN}} (' + provI + ')');
+      'a la Sección de Instrucción del Tribunal de Instancia' + sufI + ' plaza N° {{JuzgadoN}}' + parI);
 
     // 2) Casillas de tipo de documento.
     setGlyphs(find(includes('D.N.I.'), 'casillas DNI'), [d.tipoDoc === 'DNI', d.tipoDoc === 'NIE', d.tipoDoc === 'EXT']);
@@ -368,7 +378,7 @@
     // 5) El cuadro de datos del investigado se sustituye por una frase en el párrafo de introducción.
     // El cuadro se localiza por su etiqueta "Edad" (la primera hoja también tiene {{Fnac}}).
     const mujer = d.sexo === 'M';
-    const FRASE_INVESTIGADO = 'En la {{Lugar}}, dentro del término municipal de {{Municipio}} y partido Judicial de {{Juzgado}}, ' +
+    const FRASE_INVESTIGADO = 'En la {{Lugar}}, dentro del término municipal de {{Municipio}}{{JuzgadoTexto}}, ' +
       'siendo las {{Hora_hechos}} horas del {{Fecha_hechos}}, por los Guardias Civiles con TIP Nº {{Instructor}} y {{Secretario}} ' +
       'se procede a informar de sus derechos como investigado a {{Tratamiento}} {{Nombre}} con N.I.F. Nº {{Nif}}, ' +
       '{{Nacido}} en {{Lnac}} el {{Fnac}}, {{Hijo}} de {{Padres}}, con domicilio en {{Domicilio}}, teléfono {{Telefono}}{{Correo}}.';
@@ -432,7 +442,7 @@
 
     const values = {
       Diligencias: d.atestado, Instructor: d.instructor, Secretario: d.secretario,
-      Municipio: d.municipio, Juzgado: d.juzgado, JuzgadoN: d.juzgadoN, Lugar: d.lugar,
+      Municipio: d.municipio, Juzgado: d.juzgado, JuzgadoTexto: d.juzgado ? ' y partido Judicial de ' + d.juzgado : '', JuzgadoN: d.juzgadoN, Lugar: d.lugar,
       Fecha_hechos: fmtDate(d.fechaHechos), Hora_hechos: d.horaHechos,
       Hora_L_D: d.horaLectura, Hora_E_C: d.horaEnterado,
       Dia_JRSD: fmtDate(d.diaJRSD), Hora_JRSD: d.horaJRSD,
@@ -441,7 +451,7 @@
       Nombre: d.nombre, Nif: d.nif, Fnac: fmtDate(d.fnac), Lnac: d.lnac, Padres: d.padres,
       Domicilio: d.domicilio, Telefono: d.telefono, Vehiculo: d.vehiculo, Delito: delitoTexto,
       Spjpt: d.sp && d.sp.jpt, Spexp: d.sp && d.sp.exp, Spd: fmtDate(d.sp && d.sp.desde), Sph: fmtDate(d.sp && d.sp.hasta),
-      Rjpenal: 'Sección Penal del Tribunal de Instancia de ' + provP + ' plaza N° ' + (d.rj && d.rj.plaza) + ' (' + provP + ')', Rjeje: d.rj && d.rj.ejecutoria, Rjd: fmtDate(d.rj && d.rj.desde), Rjh: fmtDate(d.rj && d.rj.hasta),
+      Rjpenal: 'Sección Penal del Tribunal de Instancia' + sufP + ' plaza N° ' + (d.rj && d.rj.plaza) + parP, Rjeje: d.rj && d.rj.ejecutoria, Rjd: fmtDate(d.rj && d.rj.desde), Rjh: fmtDate(d.rj && d.rj.hasta),
       Hora_inmov: d.horaInmov, Inmo_grua: d.inmoGrua, Inmo_pers: d.inmoPers
     };
 
@@ -474,5 +484,192 @@
     return { bytes: bytes, imbox: imbox, sigo: sigo };
   }
 
-  return { buildDocx: buildDocx, validate: validate, DELITOS: DELITOS, ageAt: ageAt, fmtDate: fmtDate };
+  // ---- Dilig. 384 COMPLETO: paquete completo del atestado para un investigado ----
+  // Plantilla propia (completo_v15) con marcadores {{...}}. Los bloques de cada delito van marcados
+  // con [[P]], [[J]] y [[N]]: se conservan los de los delitos seleccionados y se quitan los demás.
+  const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  // Textos de portada y de resumen según el delito (la referencia y la Dil. 384 de carretera).
+  // Portada: "Habiendo ... y careciendo ..." (una sola forma "Habiendo" para los dos primeros).
+  function portadaTexto(delitos) {
+    const hab = [];
+    if (delitos.indexOf('P') >= 0) hab.push('perdido la vigencia del permiso o licencia por pérdida total de los puntos asignados legalmente');
+    if (delitos.indexOf('J') >= 0) hab.push('sido privado cautelar o definitivamente del permiso o licencia de conducción por decisión judicial');
+    let txt = hab.length ? 'Habiendo ' + hab.join(' y habiendo ') : '';
+    if (delitos.indexOf('N') >= 0) txt += (txt ? ' y ' : '') + 'careciendo de permiso o licencia de conducción';
+    return txt;
+  }
+  // Resumen: "Conducir un vehículo a motor o ciclomotor " + condiciones unidas por "y".
+  const CONDICION = {
+    P: 'con pérdida de vigencia del permiso o licencia por pérdida total de los puntos asignados legalmente',
+    J: 'tras haber sido privado cautelar o definitivamente del permiso o licencia por decisión judicial',
+    N: 'sin haber obtenido nunca permiso o licencia de conducción'
+  };
+  function resumenTexto(delitos) {
+    return 'Conducir un vehículo a motor o ciclomotor ' + delitos.map(function (k) { return CONDICION[k]; }).join(' y ');
+  }
+
+  function fechaLarga(iso) {
+    if (!iso) return '';
+    const p = String(iso).split('-').map(Number);
+    if (p.length !== 3 || p.some(isNaN)) return String(iso);
+    const dia = new Date(p[0], p[1] - 1, p[2]);
+    return DIAS[dia.getDay()] + ', ' + p[2] + ' de ' + MESES[p[1] - 1] + ' de ' + p[0];
+  }
+
+  function validateCompleto(d) {
+    const errors = [];
+    const req = {
+      atestado: 'Nº de atestado', instructor: 'Instructor (TIP)', secretario: 'Secretario (TIP)',
+      nombre: 'Nombre y apellidos', nif: 'NIF/NIE/documento', fechaHechos: 'Fecha de los hechos',
+      horaHechos: 'Hora de los hechos', lugar: 'Lugar de los hechos (carretera y km)', municipio: 'Término municipal',
+      provInstr: 'Provincia', juzgadoN: 'Nº de plaza (Sección de Instrucción)', matricula: 'Matrícula'
+    };
+    Object.keys(req).forEach(function (k) {
+      if (!d[k] || !String(d[k]).trim()) errors.push('Falta: ' + req[k]);
+    });
+    if (!d.delitos || !d.delitos.length) errors.push('Selecciona al menos un delito');
+    if (d.delitos && d.delitos.indexOf('P') >= 0 && (!d.sp || !d.sp.jpt)) errors.push('Faltan datos SP: provincia de la JPT');
+    if (d.delitos && d.delitos.indexOf('J') >= 0 && (!d.rj || !d.rj.plaza)) errors.push('Falta el nº de plaza de la Sección Penal (RJ)');
+    return errors;
+  }
+
+  async function buildCompleto(env, tplCompleto, tplDil, d) {
+    const JSZip = env.JSZip, DOMParser = env.DOMParser, XMLSerializer = env.XMLSerializer;
+    const errors = validateCompleto(d);
+    if (errors.length) throw new Error(errors.join('\n'));
+    const delitos = d.delitos.slice();
+    // La plantilla ya escribe "D. " antes de la línea del letrado: no se repite.
+    if (d.letradoNombre) d = Object.assign({}, d, { letradoNombre: String(d.letradoNombre).replace(/^\s*(D\.?|Dña\.?)\s*/i, '') });
+
+    const zip = await JSZip.loadAsync(tplCompleto);
+    const docXml = blackenXml(await zip.file('word/document.xml').async('string'));
+    const doc = new DOMParser().parseFromString(docXml, 'application/xml');
+
+    // 1) Bloques de cada delito: se conservan los seleccionados y se quitan los demás.
+    let P = tnodes(doc.documentElement, 'p');
+    ['P', 'J', 'N'].forEach(function (key) {
+      const tag = '[[' + key + ']]';
+      P.forEach(function (p) {
+        if (paraText(p).indexOf(tag) !== 0 || !p.parentNode) return;
+        if (delitos.indexOf(key) >= 0) replaceLiteral(p, tag, '');
+        else p.parentNode.removeChild(p);
+      });
+    });
+    P = tnodes(doc.documentElement, 'p');
+    function find(pred, label) {
+      const hit = P.find(function (p) { return pred(paraText(p)); });
+      if (!hit) throw new Error('Plantilla COMPLETO: no encuentro ' + label);
+      return hit;
+    }
+    function findAll(pred) { return P.filter(function (p) { return pred(paraText(p)); }); }
+    const startsWith = function (s) { return function (t) { return t.indexOf(s) === 0; }; };
+    const includes = function (s) { return function (t) { return t.indexOf(s) >= 0; }; };
+
+    // 2) Datos opcionales vacíos: el documento tampoco los pone.
+    if (!d.juzgado) {
+      replaceAllLiteral(P, ' y partido judicial de {{Juzgado}}', '');
+      replaceAllLiteral(P, ' del T.I. de {{Juzgado}}', '');
+    }
+    if (!d.correo) replaceAllLiteral(P, ', correo electrónico {{EmailConductor}}', '');
+    replaceAllLiteral(P, 'del Juzgado o Tribunal Penal {{Rjpenal}}', 'de la {{Rjpenal}}');
+
+    // 3) Cédula de citación: calidad del investigado y letrado (como en la Dil. 384).
+    const cal = d.calidad || 'denunciado';
+    setGlyphs(find(startsWith('En calidad de'), 'calidad'),
+      [cal === 'denunciado', cal === 'perjudicado', cal === 'testigo', cal === 'perito']);
+    setGlyphs(find(function (t) { return /^[☐☒]\s*Denunciado:\s*$/.test(t); }, 'Denunciado:'), [cal === 'denunciado']);
+    const designa = findAll(function (t) { return /^[☐☒]\s*Designa al Abogado/.test(t); });
+    const noDesigna = findAll(function (t) { return /^[☐☒]\s*No designa Letrado/.test(t); });
+    setGlyphs(find(function (t) { return /^[☐☒]\s*Perjudicado u ofendido:\s*$/.test(t); }, 'Perjudicado:'), [cal === 'perjudicado']);
+    const denLetrado = d.letrado === 'designa';
+    setGlyphs(designa[0], [cal === 'denunciado' && denLetrado]);
+    setGlyphs(designa[1], [false]);
+    setGlyphs(noDesigna[0], [cal === 'denunciado' && !denLetrado]);
+    setGlyphs(noDesigna[1], [cal === 'perjudicado']);
+    if (cal === 'denunciado' && denLetrado) {
+      replaceLiteral(designa[0], '__________________________', d.letradoNombre || '__________________________');
+      replaceLiteral(designa[0], 'nº ________', 'nº ' + (d.colegiado || '________'));
+    }
+    setGlyphs(find(function (t) { return /^[☐☒] Denunciado\. Se le informa/.test(t); }, 'apercibimiento denunciado'), [cal === 'denunciado']);
+    setGlyphs(find(function (t) { return /^[☐☒] Perjudicado u ofendido\. De no/.test(t); }, 'apercibimiento perjudicado'), [cal === 'perjudicado']);
+    setGlyphs(find(function (t) { return /^[☐☒] Testigo, perito/.test(t); }, 'apercibimiento testigo'), [cal === 'testigo' || cal === 'perito']);
+
+    // 4) Medidas con el vehículo: casillas de inmovilización, grúa y persona que se hace cargo.
+    const tieneGrua = !!String(d.inmoGrua || '').trim();
+    const tienePers = !!String(d.inmoPers || '').trim();
+    marcaCasilla(find(startsWith('Inmovilizado en el lugar'), 'inmovilizado en el lugar'), !tieneGrua && !tienePers);
+    marcaCasilla(find(startsWith('Retirado del lugar, por los servicios de Grúa'), 'retirado por grúa'), tieneGrua);
+    marcaCasilla(find(startsWith('Se hizo cargo del mismo'), 'se hizo cargo'), tienePers);
+    const medidasP = find(startsWith('Medidas adoptadas en orden'), 'medidas personas');
+    replaceLiteral(medidasP, 'transportadas:', 'transportadas: ' + (d.medidasPersonas || ''));
+    prependText(medidasP, '- ');
+    P.forEach(function (p) {
+      tnodes(p, 'highlight').forEach(function (h) { if (h.parentNode) h.parentNode.removeChild(h); });
+    });
+
+    // 5) Valores de los marcadores.
+    const titularMismo = d.titularMismo === 'SI';
+    const titular = titularMismo
+      ? { nombre: d.nombre, nif: d.nif, domicilio: d.domicilio, telefono: d.telefono }
+      : { nombre: d.titNombre, nif: d.titNif, domicilio: d.titDomicilio, telefono: d.titTelefono };
+    const der = d.derechos || [];
+    const ant = [d.ant1, d.ant2, d.ant3, d.ant4, d.ant5, d.ant6].map(function (x) { return x || 'No constan.'; });
+    const provPenal = d.provPenal || '';
+    const rjPenal = 'Sección Penal del Tribunal de Instancia' + (provPenal ? ' de ' + provPenal : '') +
+      ' plaza N° ' + (d.rj && d.rj.plaza) + (provPenal ? ' (' + provPenal + ')' : '');
+    const values = {
+      Atestado: d.atestado, Instructor: d.instructor, Secretario: d.secretario,
+      Juzgado: d.juzgado || '', JuzgadoN: d.juzgadoN, Provincia: d.provInstr,
+      Municipio: d.municipio, Lugar: d.lugar,
+      Fecha_hechos: fmtDate(d.fechaHechos), FechaLarga: fechaLarga(d.fechaHechos),
+      Hora_hechos: d.horaHechos, HoraAtribucion: d.horaLectura, HoraEnterado: d.horaEnterado,
+      DiaJRSD: fmtDate(d.diaJRSD), HoraJRSD: d.horaJRSD, Hora_inmov: d.horaInmov,
+      Inmo_grua: d.inmoGrua || '', Inmo_pers: d.inmoPers || '',
+      TipoInfraccionPortada: portadaTexto(delitos),
+      TipoInfraccionResumen: resumenTexto(delitos),
+      SituacionEncartado: 'AUTOR - INVESTIGADO - LIBERTAD',
+      Nombre: d.nombre, Nif: d.nif, Lnac: d.lnac, Fnac: fmtDate(d.fnac), Padres: d.padres,
+      Domicilio: d.domicilio, Telefono: d.telefono, EmailConductor: d.correo || '',
+      Matricula: d.matricula, VehiculoTipo: d.vehTipo || '', VehiculoMarca: d.vehMarca || '',
+      VehiculoModelo: d.vehModelo || '', VehiculoColor: d.vehColor || '',
+      RelacionVeh: titularMismo ? 'Es la misma persona' : (d.relacionVeh || ''),
+      TitularNombre: titular.nombre, TitularNif: titular.nif, TitularDomicilio: titular.domicilio, TitularTelefono: titular.telefono,
+      PermisoClase: d.permClase || '', PermisoFecha: fmtDate(d.permFecha), PermisoJPT: d.permJpt || '',
+      PermisoValidez: fmtDate(d.permValidez), PermisoRestricciones: d.permRestr || '',
+      FechaPermisoCirc: fmtDate(d.fechaPermisoCirc),
+      ItvLugar: d.itvLugar || '', ItvFecha: fmtDate(d.itvFecha), ItvValidez: fmtDate(d.itvValidez),
+      SoaPoliza: d.soaPoliza || 'se desconoce', SoaDesde: fmtDate(d.soaDesde), SoaHasta: fmtDate(d.soaHasta),
+      SoaCompania: d.soaCompania || '',
+      JefaturaProvincial: 'Jefatura Provincial de Tráfico de ' + ((d.sp && d.sp.jpt) || ''),
+      ExpedienteJPT: (d.sp && d.sp.exp) || '', FechaPerdida: fmtDate(d.sp && d.sp.desde), FechaRecuperacion: fmtDate(d.sp && d.sp.hasta),
+      Rjeje: (d.rj && d.rj.ejecutoria) || '', Rjpenal: rjPenal, Rjd: fmtDate(d.rj && d.rj.desde), Rjh: fmtDate(d.rj && d.rj.hasta),
+      UnidadDenominacion: d.unidadDenominacion || 'SUBSECTOR DE LUGO', UnidadGrupo: d.unidadGrupo || 'GRUPO GIAT',
+      UnidadPostal1: d.unidadPostal || '', UnidadPostal2: d.unidadPostal2 || '',
+      UnidadTel: d.unidadTel || '', UnidadTelReq: d.unidadTel2 || '', UnidadFax: d.unidadFax || '', UnidadCorreo: d.unidadCorreo || '',
+      der1: '-' + (der[0] || 'NO') + '-', der2: '-' + (der[1] || 'NO') + '-', der3: '-' + (der[2] || 'NO') + '-',
+      der4: '-' + (der[3] || 'NO') + '-', der5: '-' + (der[4] || 'NO') + '-', der6: '-' + (der[5] || 'NO') + '-',
+      Ant1: ant[0], Ant2: ant[1], Ant3: ant[2], Ant4: ant[3], Ant5: ant[4], Ant6: ant[5]
+    };
+
+    // 6) Sustitución y comprobación de que no quede ningún marcador.
+    P = tnodes(doc.documentElement, 'p');
+    P.forEach(function (p) { fillMarkers(p, values); });
+    const quedan = P.map(paraText).filter(function (t) { return t.indexOf('{{') >= 0; });
+    if (quedan.length) throw new Error('Quedan marcadores sin rellenar: ' + quedan.join(' | '));
+    zip.file('word/document.xml', new XMLSerializer().serializeToString(doc));
+
+    // Cabeceras (número de diligencias y TIP).
+    const partNames = Object.keys(zip.files).filter(function (n) { return /^word\/(header|footer)\d*\.xml$/.test(n); });
+    for (let i = 0; i < partNames.length; i++) {
+      const part = new DOMParser().parseFromString(blackenXml(await zip.file(partNames[i]).async('string')), 'application/xml');
+      tnodes(part.documentElement, 'p').forEach(function (p) { fillMarkers(p, values); });
+      zip.file(partNames[i], new XMLSerializer().serializeToString(part));
+    }
+
+    const bytes = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+    return { bytes: bytes, imbox: '', sigo: '' };
+  }
+
+  return { buildDocx: buildDocx, buildCompleto: buildCompleto, validate: validate, DELITOS: DELITOS, ageAt: ageAt, fmtDate: fmtDate };
 });
