@@ -16,6 +16,10 @@
   .hidden { display: none !important; }
   /* Campos que solo usa el Dilig 384 COMPLETO: ocultos en el modo carretera */
   body.modo-carretera .solo-completo { display: none !important; }
+  /* Apartado plegable (datos de la unidad): se encoge y estira tocando el título */
+  details.plegable { border: 1px solid #c9d6cf; border-radius: 6px; padding: 8px 12px; margin: 12px 0; background: #fff; }
+  details.plegable > summary { cursor: pointer; font-weight: bold; padding: 4px 0; list-style-position: inside; }
+  details.plegable[open] > summary { margin-bottom: 8px; }
 
   /* Paleta: verde institucional y dorado (como la app de sellado) */
   /* Portada y menú: degradado verde con logotipo y título dorado */
@@ -90,10 +94,10 @@
   <header style="background:transparent;padding:0;position:static">
     <button type="button" id="btnVolverInicio">← Inicio</button>
   </header>
+  <button class="big alt" id="btnDatos" type="button">Datos guardados</button>
   <h2>Selecciona el documento</h2>
   <button class="big" id="btnDilig384" type="button">Dilig. 384 carretera</button>
   <button class="big" id="btnDilig384C" type="button">Dilig 384 COMPLETO</button>
-  <button class="big alt" id="btnDatos" type="button">Datos guardados</button>
 </section>
 
 <!-- 3. Registros: cargar, borrar o crear -->
@@ -124,8 +128,8 @@
   <h1>Datos guardados</h1>
 </header>
 <main>
-  <fieldset class="solo-completo">
-    <legend>Datos de la unidad (fijos para todos los documentos)</legend>
+  <details class="plegable" open>
+    <summary>Datos de la unidad (fijos para todos los documentos)</summary>
     <label for="unidadDenominacion">Denominación de la unidad</label>
     <input id="unidadDenominacion" placeholder="SUBSECTOR DE LUGO">
     <label for="unidadGrupo">Grupo</label>
@@ -143,7 +147,7 @@
       <div><label for="unidadCorreo">Correo electrónico</label><input id="unidadCorreo" inputmode="email"></div>
     </div>
     <button type="button" class="primary" id="btnGuardarUnidad">Guardar datos de la unidad</button>
-  </fieldset>
+  </details>
   <fieldset>
     <legend>Acciones</legend>
     <button type="button" class="primary" id="btnNuevoForm">Abrir formulario en blanco</button>
