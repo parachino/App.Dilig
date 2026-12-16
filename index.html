@@ -12,43 +12,52 @@
 <title>Diligencias GIAT</title>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; color: #111; background: #f4f4f4; }
+  body { margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; color: #1d2b25; background: #eef2f0; }
   .hidden { display: none !important; }
 
-  /* Pantalla de acceso (fondo verde, diseño provisional) */
-  #pantallaInicio { min-height: 100vh; background: #1e5e2e; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; }
-  #pantallaInicio h1 { margin: 0 0 6px; font-size: 26px; }
-  #pantallaInicio p { margin: 0 0 40px; opacity: .85; }
-  .big { flex: none; width: 100%; max-width: 320px; font-size: 20px; padding: 16px; border: 0; border-radius: 10px; background: #fff; color: #1e5e2e; font-weight: bold; margin: 8px 0; }
-  .big.alt { background: transparent; color: #fff; border: 2px solid #fff; }
+  /* Paleta: verde institucional y dorado (como la app de sellado) */
+  /* Portada y menú: degradado verde con logotipo y título dorado */
+  #pantallaInicio, #pantallaMenu { min-height: 100vh; background: linear-gradient(180deg, #0f553f 0%, #073625 100%); color: #eaf2ee; }
+  #pantallaInicio { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+  #pantallaInicio img.logo { width: 220px; height: 220px; margin-bottom: 12px; }
+  #pantallaInicio h1 { margin: 0; font-size: 28px; color: #e0b94c; }
+  #pantallaInicio p { margin: 6px 0 40px; opacity: .9; }
+  #pantallaMenu { padding: 16px; }
+  #pantallaMenu h2 { font-size: 20px; color: #e0b94c; margin: 10px 0 24px; }
 
-  /* Pantalla de menú */
-  #pantallaMenu { min-height: 100vh; background: #1e5e2e; color: #fff; padding: 16px; }
-  #pantallaMenu h2 { font-size: 20px; margin: 10px 0 24px; }
+  /* Botones grandes de portada y menú */
+  .big { flex: none; width: 100%; max-width: 320px; font-size: 20px; padding: 16px; border-radius: 12px; border: 2px solid #e0b94c; background: #e0b94c; color: #073d33; font-weight: bold; margin: 8px 0; }
+  .big.alt { background: transparent; color: #e0b94c; }
 
-  header { background: #222; color: #fff; padding: 12px 14px; position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; }
-  header h1 { margin: 0; font-size: 17px; flex: 1; }
-  header button { background: transparent; color: #fff; border: 1px solid #fff; border-radius: 6px; padding: 6px 10px; font-size: 14px; }
+  /* Cabeceras verde oscuro */
+  header { background: #073d33; color: #fff; padding: 14px; position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; }
+  header h1 { margin: 0; font-size: 19px; flex: 1; font-weight: bold; }
+  header button { flex: none; width: auto; background: transparent; color: #fff; border: 1px solid #fff; border-radius: 8px; padding: 6px 10px; font-size: 14px; }
 
   main { padding: 12px; max-width: 640px; margin: 0 auto 120px; }
-  fieldset { border: 1px solid #bbb; background: #fff; border-radius: 8px; margin: 0 0 14px; padding: 12px; }
-  legend { font-weight: bold; padding: 0 6px; }
-  label { display: block; font-size: 14px; margin: 8px 0 3px; }
-  input, select, textarea { width: 100%; font-size: 16px; padding: 10px; border: 1px solid #999; border-radius: 6px; background: #fff; color: #111; }
+  fieldset { border: 1px solid #c9d6cf; background: #fff; border-radius: 12px; margin: 0 0 14px; padding: 12px; }
+  legend { font-weight: bold; color: #073d33; padding: 0 6px; }
+  label { display: block; font-size: 14px; color: #44524b; margin: 8px 0 3px; }
+  input, select, textarea { width: 100%; font-size: 16px; padding: 10px; border: 1px solid #9fb0a7; border-radius: 8px; background: #fff; color: #111; }
   textarea { min-height: 70px; }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .checks label, .radios label { display: inline-flex; align-items: center; gap: 6px; margin: 6px 14px 6px 0; font-size: 16px; }
+  .checks label, .radios label { display: inline-flex; align-items: center; gap: 6px; margin: 6px 14px 6px 0; font-size: 16px; color: #1d2b25; }
   .checks input, .radios input { width: auto; }
-  .hint { font-size: 13px; color: #555; margin-top: 4px; }
-  .subtit { font-size: 20px; font-weight: bold; margin: 10px 0 6px; }
-  .bar { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid #bbb; padding: 10px; display: flex; gap: 8px; }
-  button { flex: 1; font-size: 16px; padding: 14px; border: 0; border-radius: 8px; background: #222; color: #fff; font-weight: bold; }
-  button.secondary { background: #e5e5e5; color: #111; }
-  #status { position: fixed; top: 60px; left: 10px; right: 10px; background: #111; color: #fff; padding: 10px; border-radius: 8px; display: none; white-space: pre-line; z-index: 6; }
+  .hint { font-size: 13px; color: #55645c; margin-top: 4px; }
+  .subtit { font-size: 20px; font-weight: bold; color: #073d33; margin: 10px 0 6px; }
+
+  /* Barra inferior: Word en dorado, el resto con borde verde */
+  .bar { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid #c9d6cf; padding: 10px; display: flex; gap: 8px; }
+  button { flex: 1; font-size: 16px; padding: 13px; border-radius: 12px; border: 2px solid #073d33; background: #fff; color: #073d33; font-weight: bold; cursor: pointer; }
+  button.primary { background: #e0b94c; border-color: #e0b94c; color: #073d33; }
+  button.secondary { background: #fff; color: #073d33; border-color: #073d33; }
+  #btnNuevo { width: 100%; }
+
+  #status { position: fixed; top: 64px; left: 10px; right: 10px; background: #073d33; color: #fff; padding: 10px; border-radius: 12px; display: none; white-space: pre-line; z-index: 6; }
   #status.error { background: #8b0000; }
   .out { margin-top: 10px; }
   .out textarea { min-height: 120px; font-size: 14px; }
-  #salidaFin { display: none; min-height: 100vh; background: #1e5e2e; color: #fff; align-items: center; justify-content: center; text-align: center; padding: 24px; }
+  #salidaFin { display: none; min-height: 100vh; background: linear-gradient(180deg, #0f553f 0%, #073625 100%); color: #e0b94c; align-items: center; justify-content: center; text-align: center; padding: 24px; }
   @media (max-width: 480px) { .row { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -58,8 +67,9 @@
 
 <!-- 1. Acceso -->
 <section id="pantallaInicio">
+  <img class="logo" src="icons/icon-512.png" alt="Instrucción de diligencias GIAT Lugo">
   <h1>Diligencias GIAT</h1>
-  <p>Subsector de Lugo</p>
+  <p>Instrucción de diligencias · GIAT Lugo</p>
   <button class="big" id="btnIniciar" type="button">Iniciar</button>
   <button class="big alt" id="btnSalir" type="button">Salir</button>
 </section>
@@ -87,7 +97,7 @@
   <fieldset>
     <legend>Registros guardados (<span id="nRegistros">0</span>)</legend>
     <p class="hint">Se guardan solo en este dispositivo. Exporta el CSV para llevarlos a la base.</p>
-    <button type="button" id="btnNuevo">Nuevo registro</button>
+    <button type="button" class="primary" id="btnNuevo">Nuevo registro</button>
     <div class="row" style="margin-top:8px">
       <button type="button" class="secondary" id="exportCsv">Exportar CSV</button>
       <button type="button" class="secondary" id="importCsv">Importar CSV</button>
@@ -242,7 +252,7 @@
 <div class="bar">
   <button type="button" class="secondary" id="clear">Limpiar</button>
   <button type="button" class="secondary" id="save">Guardar</button>
-  <button type="button" id="generate">Word</button>
+  <button type="button" class="primary" id="generate">Word</button>
 </div>
 </section>
 
