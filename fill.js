@@ -101,6 +101,28 @@
     });
   }
 
+  // Casilla al inicio de una línea de opción: quita la viñeta y la sangría, y pone ☒ o ☐
+  // en su propio tramo (fuente con ese carácter), separado del texto.
+  function marcaCasilla(p, activa) {
+    tnodes(p, 'numPr').forEach(function (n) { if (n.parentNode) n.parentNode.removeChild(n); });
+    tnodes(p, 'ind').forEach(function (n) { if (n.parentNode) n.parentNode.removeChild(n); });
+    const r = tnodes(p, 'r')[0];
+    if (!r) throw new Error('Plantilla: línea de opción sin texto');
+    const casillaRun = r.cloneNode(true);
+    tnodes(casillaRun, 't').forEach(function (t) { t.parentNode.removeChild(t); });
+    let rPr = tnodes(casillaRun, 'rPr')[0];
+    if (!rPr) { rPr = p.ownerDocument.createElementNS(W_NS, 'w:rPr'); casillaRun.insertBefore(rPr, casillaRun.firstChild); }
+    let rf = tnodes(rPr, 'rFonts')[0];
+    if (!rf) { rf = p.ownerDocument.createElementNS(W_NS, 'w:rFonts'); rPr.insertBefore(rf, rPr.firstChild); }
+    ['w:ascii', 'w:hAnsi', 'w:cs', 'w:eastAsia'].forEach(function (a) { rf.setAttributeNS(W_NS, a, 'Segoe UI Symbol'); });
+    const t = p.ownerDocument.createElementNS(W_NS, 'w:t');
+    t.setAttributeNS(XML_NS, 'xml:space', 'preserve');
+    t.textContent = activa ? '☒' : '☐';
+    casillaRun.appendChild(t);
+    p.insertBefore(casillaRun, r);
+    prependText(r, ' ');
+  }
+
   // Añade un texto al principio del párrafo (conserva el formato del primer run).
   function prependText(p, s) {
     const ts = tnodes(p, 't');
@@ -395,10 +417,9 @@
     // Las tres opciones de inmovilización llevan casilla: ☒ si están activas (tienen datos), ☐ si no.
     const tieneGrua = !!String(d.inmoGrua || '').trim();
     const tienePers = !!String(d.inmoPers || '').trim();
-    const casilla = function (activa) { return activa ? '☒ ' : '☐ '; };
-    prependText(find(startsWith('Inmovilizado en el lugar'), 'inmovilizado en el lugar'), casilla(!tieneGrua && !tienePers));
-    prependText(find(startsWith('Retirado del lugar, por los servicios de Grúa'), 'retirado por grúa'), casilla(tieneGrua));
-    prependText(find(startsWith('Se hizo cargo del mismo'), 'se hizo cargo'), casilla(tienePers));
+    marcaCasilla(find(startsWith('Inmovilizado en el lugar'), 'inmovilizado en el lugar'), !tieneGrua && !tienePers);
+    marcaCasilla(find(startsWith('Retirado del lugar, por los servicios de Grúa'), 'retirado por grúa'), tieneGrua);
+    marcaCasilla(find(startsWith('Se hizo cargo del mismo'), 'se hizo cargo'), tienePers);
     prependText(medidasLineP, '- ');
 
     // 6c) Se quita el resaltado amarillo de la plantilla (Imbox y hoja SIGO).
