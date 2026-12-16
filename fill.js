@@ -392,8 +392,13 @@
     const medidasLineP = find(startsWith('Medidas adoptadas en orden'), 'medidas personas');
     replaceLiteral(medidasLineP, 'transportadas:', 'transportadas: ' + (d.medidasPersonas || ''));
     // 6b) Inmovilización y medidas: cada frase lleva "- " delante.
-    ['Inmovilizado en el lugar', 'Retirado del lugar, por los servicios de Grúa', 'Se hizo cargo del mismo']
-      .forEach(function (inicio) { prependText(find(startsWith(inicio), 'frase ' + inicio), '- '); });
+    // Las tres opciones de inmovilización llevan casilla: ☒ si están activas (tienen datos), ☐ si no.
+    const tieneGrua = !!String(d.inmoGrua || '').trim();
+    const tienePers = !!String(d.inmoPers || '').trim();
+    const casilla = function (activa) { return activa ? '☒ ' : '☐ '; };
+    prependText(find(startsWith('Inmovilizado en el lugar'), 'inmovilizado en el lugar'), casilla(!tieneGrua && !tienePers));
+    prependText(find(startsWith('Retirado del lugar, por los servicios de Grúa'), 'retirado por grúa'), casilla(tieneGrua));
+    prependText(find(startsWith('Se hizo cargo del mismo'), 'se hizo cargo'), casilla(tienePers));
     prependText(medidasLineP, '- ');
 
     // 6c) Se quita el resaltado amarillo de la plantilla (Imbox y hoja SIGO).
