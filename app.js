@@ -1,7 +1,15 @@
 (function () {
   'use strict';
 
-  const STORAGE_KEY = 'diligencias.registros';
+  // Claves de almacenamiento (en el teléfono).
+  const STORAGE_KEY = 'diligencias.registros';   // formato anterior: solo se lee para migrarlo una vez
+  const KEY_MIG = 'diligencias.migrado';
+  const KEY_ATE = 'diligencias.atestados';       // atestados: datos generales + personas y vehículos ligados
+  const KEY_INV = 'diligencias.investigados';    // personas, por NIF/NIE
+  const KEY_VEH = 'diligencias.vehiculos';       // vehículos, por matrícula
+  const KEY_UNI = 'diligencias.unidad';
+
+  const MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
   const PROVINCIAS = [
     'Álava', 'Albacete', 'Alicante', 'Almería', 'Asturias', 'Ávila', 'Badajoz', 'Barcelona', 'Burgos', 'Cáceres',
@@ -21,7 +29,7 @@
     'SER ASISTIDO POR UN INTÉRPRETE'
   ];
 
-  // Columnas del CSV, en este orden. Cada registro es una fila.
+  // Campos del formulario de diligencias (el registro que genera el Word).
   const FIELDS = [
     'id', 'guardado', 'atestado', 'instructor', 'secretario', 'lugar', 'municipio', 'juzgado', 'juzgadoN',
     'provInstr', 'fechaHechos', 'horaHechos', 'horaLectura', 'horaEnterado', 'diaJRSD', 'horaJRSD',
@@ -29,11 +37,24 @@
     'calidad', 'letrado', 'letradoNombre', 'colegiado', 'delitos',
     'spJpt', 'spExp', 'spDesde', 'spHasta', 'provPenal', 'rjPlaza', 'rjEjecutoria', 'rjDesde', 'rjHasta',
     'matricula', 'vehTipo', 'vehMarca', 'vehModelo', 'vehColor', 'relacionVeh', 'titNombre', 'titNif', 'titDomicilio', 'titTelefono',
-    'horaInmov', 'inmoGrua', 'inmoPers', 'medidasPersonas', 'atInv', 'atVeh',
+    'horaInmov', 'inmoGrua', 'inmoPers', 'medidasPersonas',
     'permClase', 'permJpt', 'permFecha', 'permValidez', 'permRestr', 'fechaPermisoCirc',
     'itvLugar', 'itvFecha', 'itvValidez', 'soaCompania', 'soaPoliza', 'soaDesde', 'soaHasta',
     'der1', 'der2', 'der3', 'der4', 'der5', 'der6', 'ant1', 'ant2', 'ant3', 'ant4', 'ant5', 'ant6'
   ];
+
+  // Datos que pertenecen a cada entidad guardada.
+  const ATE_FIELDS = ['atestado', 'instructor', 'secretario', 'fechaHechos', 'horaHechos', 'lugar', 'municipio', 'juzgado', 'juzgadoN', 'provInstr', 'diaJRSD', 'horaJRSD'];
+  const INV_FIELDS = ['nombre', 'sexo', 'tipoDoc', 'nif', 'fnac', 'lnac', 'padres', 'domicilio', 'telefono', 'correo',
+    'permClase', 'permJpt', 'permFecha', 'permValidez', 'permRestr',
+    'horaLectura', 'horaEnterado',
+    'der1', 'der2', 'der3', 'der4', 'der5', 'der6', 'ant1', 'ant2', 'ant3', 'ant4', 'ant5', 'ant6'];
+  const VEH_FIELDS = ['matricula', 'vehTipo', 'vehMarca', 'vehModelo', 'vehColor', 'fechaPermisoCirc',
+    'itvLugar', 'itvFecha', 'itvValidez', 'soaCompania', 'soaPoliza', 'soaDesde', 'soaHasta',
+    'horaInmov', 'inmoGrua', 'inmoPers', 'medidasPersonas'];
+  const UNI_FIELDS = ['unidadDenominacion', 'unidadGrupo', 'unidadPostal', 'unidadPostal2', 'unidadTel', 'unidadTel2', 'unidadFax', 'unidadCorreo'];
+  // Columnas del CSV de la biblioteca (atestados, personas, vehículos y unidad).
+  const LIB_FIELDS = ['tipo'].concat(ATE_FIELDS, ['personas', 'vehiculos'], INV_FIELDS, VEH_FIELDS, UNI_FIELDS);
 
   // Identificador de cada campo en el formulario cuando no coincide con el nombre de la columna.
   const FORM_ID = {
@@ -42,13 +63,12 @@
   };
   const formId = function (k) { return FORM_ID[k] || k; };
   const TEXT_KEYS = FIELDS.filter(function (k) {
-    return ['id', 'guardado', 'tipoDoc', 'sexo', 'delitos', 'atInv', 'atVeh'].indexOf(k) < 0 && !/^der\d$/.test(k);
+    return ['id', 'guardado', 'tipoDoc', 'sexo', 'delitos'].indexOf(k) < 0 && !/^der\d$/.test(k);
   });
 
   const $ = function (id) { return document.getElementById(id); };
   const bridge = window.AndroidBridge || null;
-  let currentId = null;
-  let volverA = 'registros';
+  let modoDoc = 'dilig384';
 
   function status(msg, isError) {
     const el = $('status');
@@ -70,7 +90,6 @@
       const o = document.createElement('option');
       o.value = nombre; o.textContent = nombre;
       sel.appendChild(o);
-      // Sección Penal: campo de texto con sugerencias de provincias (también admite texto libre)
       lista.appendChild(o.cloneNode(true));
     });
     sel.value = '';
@@ -91,8 +110,13 @@
   function salir() {
     if (bridge && bridge.exit) { bridge.exit(); return; }
     window.close();
-    // Si el navegador no permite cerrar la pestaña, se muestra un aviso.
     setTimeout(function () { mostrar('salidaFin'); }, 300);
+  }
+
+  // Muestra solo los campos de cada documento (carretera o atestado completo).
+  function aplicarModo() {
+    document.body.classList.toggle('modo-carretera', modoDoc !== 'completo');
+    $('tituloForm').textContent = modoDoc === 'completo' ? 'Atestado 384 completo' : 'Dilig. 384 carretera';
   }
 
   function renderDerechos() {
@@ -122,16 +146,11 @@
     rec.tipoDoc = tipo ? tipo.value : 'DNI';
     const sexo = document.querySelector('input[name=sexo]:checked');
     rec.sexo = sexo ? sexo.value : 'H';
-    const at = leerAtBoxes();
-    rec.atInv = at.inv.join('|');
-    rec.atVeh = at.veh.join('|');
     rec.delitos = Array.prototype.slice.call(document.querySelectorAll('input[name=delito]:checked'))
       .map(function (c) { return c.value; }).join('|');
     for (let i = 1; i <= 6; i++) rec['der' + i] = $('der' + i).value;
     rec.calidad = 'denunciado';
     rec.titularMismo = $('titularMismo').checked ? 'SI' : '';
-    rec.id = currentId || '';
-    rec.guardado = '';
     return rec;
   }
 
@@ -143,11 +162,15 @@
     $('spjpt').value = rec.spJpt || '';
     document.querySelectorAll('input[name=tipoDoc]').forEach(function (r) { r.checked = r.value === (rec.tipoDoc || 'DNI'); });
     document.querySelectorAll('input[name=sexo]').forEach(function (r) { r.checked = r.value === (rec.sexo || 'H'); });
-    renderAtBoxes({ inv: (rec.atInv || '').split('|').filter(Boolean), veh: (rec.atVeh || '').split('|').filter(Boolean) });
     const delitos = (rec.delitos || '').split('|');
     document.querySelectorAll('input[name=delito]').forEach(function (c) { c.checked = delitos.indexOf(c.value) >= 0; });
     for (let i = 1; i <= 6; i++) $('der' + i).value = rec['der' + i] === 'SI' ? 'SI' : 'NO';
     refreshVisibility();
+  }
+
+  // Marca y modelo juntos: solo para el texto del Word de carretera.
+  function etiquetaVeh(v) {
+    return [v.vehMarca, v.vehModelo].filter(Boolean).join(' ');
   }
 
   // Convierte el registro plano en los datos que usa el motor del Word.
@@ -168,99 +191,377 @@
     $('rjBox').classList.toggle('hidden', delitos.indexOf('J') < 0);
   }
 
-  // ---- Registros guardados (localStorage del WebView, solo en este teléfono) ----
+  // ---- Utilidades ----
 
-  function loadRecords() {
-    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch (e) { return []; }
-  }
-
-  function saveRecords(list) {
+  function leerLib(key, defecto) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-    } catch (e) {
-      status('No se pueden guardar registros en este navegador: ' + e.message, true);
-      return;
-    }
-    renderRecords();
+      const v = JSON.parse(localStorage.getItem(key) || 'null');
+      return v === null ? defecto : v;
+    } catch (e) { return defecto; }
+  }
+  function guardarLib(key, valor) {
+    try { localStorage.setItem(key, JSON.stringify(valor)); return true; }
+    catch (e) { status('No se pudo guardar en este dispositivo: ' + e.message, true); return false; }
+  }
+  function claveNif(s) { return String(s || '').trim().toUpperCase(); }
+  function claveMatricula(s) { return String(s || '').trim().toUpperCase().replace(/\s+/g, ''); }
+  function texto(t, cls) {
+    const el = document.createElement('div');
+    el.textContent = t;
+    if (cls) el.className = cls;
+    return el;
+  }
+  function opcion(valor, etiqueta) {
+    const o = document.createElement('option');
+    o.value = valor; o.textContent = etiqueta;
+    return o;
+  }
+  function boton(etiqueta, fn, cls) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = etiqueta;
+    if (cls) b.className = cls;
+    b.addEventListener('click', fn);
+    return b;
+  }
+  function fechaDMA(iso) {
+    const p = String(iso).split('-');
+    return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : String(iso);
+  }
+  function nombreInv(inv, nif) {
+    return (inv[nif] && inv[nif].nombre) ? inv[nif].nombre + ' · ' + nif : nif;
   }
 
-  function newId() {
-    return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
-  }
+  // ---- Atestados, personas y vehículos ----
 
-  function nowIso() {
-    const d = new Date();
-    const pad = function (n) { return String(n).padStart(2, '0'); };
-    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' +
-      pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
-  }
-
-  function saveCurrent() {
-    const rec = readRecord();
-    if (!rec.atestado && !rec.nombre) { status('Escribe al menos el atestado o el nombre', true); return; }
-    const list = loadRecords();
-    if (!currentId) { currentId = newId(); rec.id = currentId; }
-    rec.guardado = nowIso();
-    const i = list.findIndex(function (r) { return r.id === currentId; });
-    if (i >= 0) list[i] = rec; else list.push(rec);
-    saveRecords(list);
-    status('Registro guardado');
-  }
-
-  function renderRecords() {
-    const list = loadRecords();
-    if (!$('nRegistros')) return;
-    $('nRegistros').textContent = String(list.length);
-    const box = $('listaRegistros');
-    box.innerHTML = '';
-    list.slice().reverse().forEach(function (r) {
-      const item = document.createElement('div');
-      item.style.cssText = 'border-top:1px solid #ccc;padding:8px 0;';
-      const text = document.createElement('div');
-      text.textContent = (r.atestado || 'sin atestado') + ' · ' + (r.nombre || 'sin nombre') +
-        ' · ' + (r.fechaHechos || '') + ' · guardado ' + (r.guardado || '').replace('T', ' ');
-      text.style.fontSize = '14px';
-      const row = document.createElement('div');
-      row.className = 'row';
-      row.style.marginTop = '6px';
-      const load = document.createElement('button');
-      load.type = 'button'; load.className = 'secondary'; load.textContent = 'Cargar';
-      load.addEventListener('click', function () {
-        currentId = r.id;
-        writeRecord(r);
-        setVolver('registros');
-        mostrar('pantallaForm');
-        status('Registro cargado');
-      });
-      const del = document.createElement('button');
-      del.type = 'button'; del.className = 'secondary'; del.textContent = 'Borrar';
-      del.addEventListener('click', function () {
-        if (!confirm('¿Borrar este registro del teléfono? Hazlo solo si ya lo exportaste.')) return;
-        saveRecords(loadRecords().filter(function (x) { return x.id !== r.id; }));
-        if (currentId === r.id) currentId = null;
-        status('Registro borrado');
-      });
-      row.appendChild(load);
-      row.appendChild(del);
-      item.appendChild(text);
-      item.appendChild(row);
-      box.appendChild(item);
+  function ordenAtestados(ate) {
+    return Object.keys(ate).map(function (k) { return ate[k]; }).sort(function (x, y) {
+      const fx = x.fechaHechos || '', fy = y.fechaHechos || '';
+      if (fx !== fy) return fx < fy ? 1 : -1;
+      return x.atestado < y.atestado ? -1 : x.atestado > y.atestado ? 1 : 0;
     });
   }
 
-  // ---- CSV ----
+  function etiquetaAtestado(a) {
+    return a.atestado + ' · ' + (a.fechaHechos ? fechaDMA(a.fechaHechos) : 'sin fecha') + (a.horaHechos ? ' ' + a.horaHechos : '');
+  }
+
+  // Guarda el atestado, la persona y el vehículo del formulario (si los hay) y los liga al atestado.
+  function guardarDatos(rec) {
+    const num = String(rec.atestado || '').trim();
+    if (!num) return false;
+    const ate = leerLib(KEY_ATE, {});
+    const a = ate[num] || { personas: [], vehiculos: [] };
+    ATE_FIELDS.forEach(function (k) { a[k] = rec[k] || ''; });
+    a.atestado = num;
+    const nif = claveNif(rec.nif);
+    if (nif) {
+      const inv = leerLib(KEY_INV, {});
+      const p = {};
+      INV_FIELDS.forEach(function (k) { p[k] = rec[k] || ''; });
+      p.nif = nif;
+      inv[nif] = p;
+      guardarLib(KEY_INV, inv);
+      if (a.personas.indexOf(nif) < 0) a.personas.push(nif);
+    }
+    const mat = claveMatricula(rec.matricula);
+    if (mat) {
+      const veh = leerLib(KEY_VEH, {});
+      const v = {};
+      VEH_FIELDS.forEach(function (k) { v[k] = rec[k] || ''; });
+      v.matricula = mat;
+      veh[mat] = v;
+      guardarLib(KEY_VEH, veh);
+      if (a.vehiculos.indexOf(mat) < 0) a.vehiculos.push(mat);
+    }
+    ate[num] = a;
+    return guardarLib(KEY_ATE, ate);
+  }
+
+  // Migra una sola vez los registros del formato anterior (no los borra).
+  function migrarRegistros() {
+    if (leerLib(KEY_MIG, false)) return;
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch (e) { list = []; }
+    list.forEach(function (r) {
+      const rec = {};
+      FIELDS.forEach(function (k) { rec[k] = r[k] || ''; });
+      if (rec.atestado) guardarDatos(rec);
+    });
+    guardarLib(KEY_MIG, true);
+  }
+
+  // Desplegables del formulario: solo las personas y vehículos ligados al atestado escrito.
+  function refrescarSelectoresForm() {
+    const a = leerLib(KEY_ATE, {})[val('atestado')] || { personas: [], vehiculos: [] };
+    const inv = leerLib(KEY_INV, {});
+    const veh = leerLib(KEY_VEH, {});
+    const selI = $('selInvestigado');
+    selI.innerHTML = '';
+    selI.appendChild(opcion('', a.personas.length ? '— Selecciona —' : '— Sin personas en este atestado —'));
+    a.personas.slice().sort().forEach(function (nif) {
+      if (inv[nif]) selI.appendChild(opcion(nif, (inv[nif].nombre || '(sin nombre)') + ' · ' + nif));
+    });
+    const selV = $('selVehiculo');
+    selV.innerHTML = '';
+    selV.appendChild(opcion('', a.vehiculos.length ? '— Selecciona —' : '— Sin vehículos en este atestado —'));
+    a.vehiculos.slice().sort().forEach(function (mat) {
+      if (veh[mat]) selV.appendChild(opcion(mat, mat + ' · ' + etiquetaVeh(veh[mat])));
+    });
+  }
+
+  // Carga los datos de una persona o vehículo en el formulario (el resto de la diligencia no cambia).
+  function cargarPersona(nif) {
+    const dato = leerLib(KEY_INV, {})[nif];
+    if (!dato) return status('No encuentro esa persona', true);
+    const rec = readRecord();
+    const defecto = blankRecord();
+    INV_FIELDS.forEach(function (k) { rec[k] = dato[k] || defecto[k] || ''; });
+    writeRecord(rec);
+    status('Persona cargada');
+  }
+
+  function cargarVehiculo(mat) {
+    const dato = leerLib(KEY_VEH, {})[mat];
+    if (!dato) return status('No encuentro ese vehículo', true);
+    const rec = readRecord();
+    VEH_FIELDS.forEach(function (k) { rec[k] = dato[k] || ''; });
+    writeRecord(rec);
+    status('Vehículo cargado');
+  }
+
+  // Abre el formulario con los datos generales de un atestado guardado.
+  function abrirAtestado(num) {
+    const a = leerLib(KEY_ATE, {})[num];
+    if (!a) return status('No encuentro ese atestado', true);
+    const rec = blankRecord();
+    ATE_FIELDS.forEach(function (k) { rec[k] = a[k] || ''; });
+    writeRecord(rec);
+    $('out').classList.add('hidden');
+    refrescarSelectoresForm();
+    mostrar('pantallaForm');
+  }
+
+  // Crea un atestado nuevo (vacío) y lo abre.
+  function crearAtestado() {
+    const num = val('nuevoAtestado');
+    if (!num) return status('Escribe el número de atestado', true);
+    const ate = leerLib(KEY_ATE, {});
+    if (ate[num]) return status('Ese atestado ya existe: ábrelo de la lista', true);
+    ate[num] = { atestado: num, personas: [], vehiculos: [] };
+    if (!guardarLib(KEY_ATE, ate)) return;
+    $('nuevoAtestado').value = '';
+    refrescarRegistros();
+    abrirAtestado(num);
+  }
+
+  function refrescarRegistros() {
+    const ate = leerLib(KEY_ATE, {});
+    const lista = ordenAtestados(ate);
+    $('nAtestadosR').textContent = String(lista.length);
+    const sel = $('selAtestado');
+    sel.innerHTML = '';
+    sel.appendChild(opcion('', lista.length ? '— Selecciona —' : '— No hay atestados —'));
+    lista.forEach(function (a) { sel.appendChild(opcion(a.atestado, etiquetaAtestado(a))); });
+  }
+
+  // ---- Generación del Word ----
+
+  function toBase64(bytes) {
+    let s = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) s += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    return btoa(s);
+  }
+
+  function saveFile(bytes, filename, mime) {
+    if (bridge && bridge.saveFile) { bridge.saveFile(toBase64(bytes), filename, mime); return; }
+    const blob = new Blob([bytes], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
+
+  function safeName(s) {
+    return (s || 'sin_numero').replace(/[\\/:*?"<>|\s]+/g, '_');
+  }
+
+  function base64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  async function generate() {
+    const rec = readRecord();
+    try {
+      const env = { JSZip: window.JSZip, DOMParser: window.DOMParser, XMLSerializer: window.XMLSerializer };
+      if (modoDoc === 'completo') {
+        const data = Object.assign({}, leerLib(KEY_UNI, {}), toDocData(rec));
+        const result = await window.DiligenciasFill.buildCompleto(env, base64ToBytes(window.TEMPLATE_COMPLETO_B64),
+          base64ToBytes(window.TEMPLATE_B64), data);
+        saveFile(result.bytes, 'Dilig384_COMPLETO_' + safeName(rec.atestado) + '_' + safeName(rec.nif) + '.docx', MIME_DOCX);
+      } else {
+        const result = await window.DiligenciasFill.buildDocx(env, base64ToBytes(window.TEMPLATE_B64), toDocData(rec));
+        $('imboxTxt').value = result.imbox;
+        $('sigoTxt').value = result.sigo;
+        $('out').classList.remove('hidden');
+        saveFile(result.bytes, 'Diligencias_' + safeName(rec.atestado) + '.docx', MIME_DOCX);
+      }
+      // Al generar el Word se guardan también el atestado, la persona y el vehículo.
+      if (!guardarDatos(rec)) return status('Word generado, pero no se pudieron guardar los datos del atestado', true);
+      refrescarRegistros();
+      refrescarSelectoresForm();
+      status('Word generado. Atestado, persona y vehículo guardados');
+    } catch (e) {
+      status(String(e.message || e), true);
+    }
+  }
+
+  function copyText(text) {
+    if (bridge && bridge.copyText) { bridge.copyText(text); status('Copiado'); return; }
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); status('Copiado'); } catch (e) { status('No se pudo copiar', true); }
+    ta.remove();
+  }
+
+  function blankRecord() {
+    return {
+      tipoDoc: 'DNI', sexo: 'H', calidad: 'denunciado', letrado: 'no', juzgado: '', spJpt: '',
+      provInstr: '', provPenal: '', titularMismo: 'SI', der1: 'NO', der2: 'SI', der3: 'NO', der4: 'NO', der5: 'NO', der6: 'NO',
+      ant1: 'No comprobado.', ant2: 'No constan.', ant3: 'No constan.', ant4: 'No constan.', ant5: 'No constan.', ant6: 'No constan datos en vigor en las bases de datos de Policía Nacional, Mossos d’escuadra, Ertzaintza y Policía Foral de Navarra.'
+    };
+  }
+
+  function clearForm() {
+    if (!confirm('¿Limpiar el formulario? Los datos guardados no se borran.')) return;
+    writeRecord(blankRecord());
+    document.querySelectorAll('#f input, #f textarea').forEach(function (el) {
+      if (el.type === 'radio' || el.type === 'checkbox' || el.type === 'hidden') return;
+      el.value = '';
+    });
+    $('out').classList.add('hidden');
+    refrescarSelectoresForm();
+    refreshVisibility();
+  }
+
+  // ---- Pantallas de atestados y de datos guardados ----
+
+  function mostrarRegistros() {
+    aplicarModo();
+    refrescarRegistros();
+    mostrar('pantallaRegistros');
+  }
+
+  function volverDesdeFormulario() {
+    mostrarRegistros();
+  }
+
+  // Datos de la unidad: se escriben una vez y se reutilizan en todos los documentos.
+  function cargarUnidad() {
+    const uni = leerLib(KEY_UNI, {});
+    UNI_FIELDS.forEach(function (k) { $(k).value = uni[k] || ''; });
+  }
+  function guardarUnidad() {
+    const uni = {};
+    UNI_FIELDS.forEach(function (k) { uni[k] = $(k).value.trim(); });
+    if (!guardarLib(KEY_UNI, uni)) return;
+    status('Datos de la unidad guardados');
+  }
+
+  function renderDatos() {
+    const ate = leerLib(KEY_ATE, {});
+    const inv = leerLib(KEY_INV, {});
+    const veh = leerLib(KEY_VEH, {});
+    const lista = ordenAtestados(ate);
+    const niv = Object.keys(inv).sort();
+    const nvh = Object.keys(veh).sort();
+    $('nAtestados').textContent = String(lista.length);
+    $('nInvestigados').textContent = String(niv.length);
+    $('nVehiculos').textContent = String(nvh.length);
+
+    const lA = $('listaAtestados');
+    lA.innerHTML = '';
+    if (!lista.length) lA.appendChild(texto('No hay atestados guardados.', 'hint'));
+    lista.forEach(function (a) {
+      const box = document.createElement('div');
+      box.className = 'item';
+      box.appendChild(texto(etiquetaAtestado(a), 'titulo'));
+      box.appendChild(texto([a.lugar, a.municipio].filter(Boolean).join(', ') || 'Sin lugar', 'hint'));
+      box.appendChild(texto('Partido judicial: ' + (a.juzgado || '—') + ' · Provincia: ' + (a.provInstr || '—'), 'hint'));
+      box.appendChild(texto('Personas: ' + (a.personas.length ? a.personas.map(function (n) { return nombreInv(inv, n); }).join(', ') : 'ninguna'), 'hint'));
+      box.appendChild(texto('Vehículos: ' + (a.vehiculos.length ? a.vehiculos.join(', ') : 'ninguno'), 'hint'));
+      box.appendChild(boton('Borrar atestado', function () {
+        if (!confirm('¿Borrar este atestado? Las personas y vehículos se conservan.')) return;
+        const a2 = leerLib(KEY_ATE, {});
+        delete a2[a.atestado];
+        guardarLib(KEY_ATE, a2);
+        refrescarRegistros();
+        renderDatos();
+      }, 'secondary'));
+      lA.appendChild(box);
+    });
+
+    const lI = $('listaInvestigados');
+    lI.innerHTML = '';
+    if (!niv.length) lI.appendChild(texto('No hay personas guardadas.', 'hint'));
+    niv.forEach(function (nif) {
+      const box = document.createElement('div');
+      box.className = 'item';
+      box.appendChild(texto((inv[nif].nombre || '(sin nombre)') + ' · ' + nif, 'titulo'));
+      const ates = lista.filter(function (a) { return a.personas.indexOf(nif) >= 0; }).map(function (a) { return a.atestado; });
+      box.appendChild(texto('Atestados: ' + (ates.length ? ates.join(', ') : 'ninguno'), 'hint'));
+      box.appendChild(boton('Borrar persona', function () {
+        if (!confirm('¿Borrar esta persona de la biblioteca y de sus atestados?')) return;
+        const i2 = leerLib(KEY_INV, {});
+        delete i2[nif];
+        guardarLib(KEY_INV, i2);
+        const a2 = leerLib(KEY_ATE, {});
+        Object.keys(a2).forEach(function (k) { a2[k].personas = a2[k].personas.filter(function (n) { return n !== nif; }); });
+        guardarLib(KEY_ATE, a2);
+        renderDatos();
+      }, 'secondary'));
+      lI.appendChild(box);
+    });
+
+    const lV = $('listaVehiculos');
+    lV.innerHTML = '';
+    if (!nvh.length) lV.appendChild(texto('No hay vehículos guardados.', 'hint'));
+    nvh.forEach(function (mat) {
+      const box = document.createElement('div');
+      box.className = 'item';
+      box.appendChild(texto(mat + (etiquetaVeh(veh[mat]) ? ' · ' + etiquetaVeh(veh[mat]) : ''), 'titulo'));
+      const ates = lista.filter(function (a) { return a.vehiculos.indexOf(mat) >= 0; }).map(function (a) { return a.atestado; });
+      box.appendChild(texto('Atestados: ' + (ates.length ? ates.join(', ') : 'ninguno'), 'hint'));
+      box.appendChild(boton('Borrar vehículo', function () {
+        if (!confirm('¿Borrar este vehículo de la biblioteca y de sus atestados?')) return;
+        const v2 = leerLib(KEY_VEH, {});
+        delete v2[mat];
+        guardarLib(KEY_VEH, v2);
+        const a2 = leerLib(KEY_ATE, {});
+        Object.keys(a2).forEach(function (k) { a2[k].vehiculos = a2[k].vehiculos.filter(function (m) { return m !== mat; }); });
+        guardarLib(KEY_ATE, a2);
+        renderDatos();
+      }, 'secondary'));
+      lV.appendChild(box);
+    });
+  }
+
+  function mostrarDatos() {
+    cargarUnidad();
+    renderDatos();
+    mostrar('pantallaDatos');
+  }
+
+  // ---- CSV de la biblioteca: atestados, personas, vehículos y unidad ----
 
   function csvCell(v) {
     const s = v == null ? '' : String(v);
     return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-  }
-
-  function toCsv(list) {
-    const lines = [FIELDS.join(';')];
-    list.forEach(function (r) {
-      lines.push(FIELDS.map(function (k) { return csvCell(r[k]); }).join(';'));
-    });
-    return '﻿' + lines.join('\r\n') + '\r\n';
   }
 
   function parseCsv(text) {
@@ -290,495 +591,27 @@
     return rows.filter(function (r) { return r.some(function (x) { return x.trim() !== ''; }); });
   }
 
-  function importCsvText(text) {
-    const rows = parseCsv(text);
-    if (rows.length < 2) { status('El CSV no tiene registros', true); return; }
-    const header = rows[0].map(function (h) { return h.trim(); });
-    if (header.indexOf('atestado') < 0 || header.indexOf('nombre') < 0) {
-      status('El CSV no tiene las columnas de diligencias', true);
-      return;
-    }
-    const list = loadRecords();
-    let added = 0, updated = 0;
-    rows.slice(1).forEach(function (cells) {
-      const rec = {};
-      FIELDS.forEach(function (k) {
-        const idx = header.indexOf(k);
-        rec[k] = idx >= 0 && cells[idx] != null ? cells[idx] : '';
-      });
-      if (!rec.id) rec.id = newId();
-      const i = list.findIndex(function (r) { return r.id === rec.id; });
-      if (i >= 0) { list[i] = rec; updated++; } else { list.push(rec); added++; }
-    });
-    saveRecords(list);
-    status('Importados: ' + added + ' nuevos, ' + updated + ' actualizados');
-  }
-
-  function toBase64(bytes) {
-    let s = '';
-    const chunk = 0x8000;
-    for (let i = 0; i < bytes.length; i += chunk) s += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
-    return btoa(s);
-  }
-
-  function saveFile(bytes, filename, mime) {
-    if (bridge && bridge.saveFile) { bridge.saveFile(toBase64(bytes), filename, mime); return; }
-    const blob = new Blob([bytes], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = filename;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
-  }
-
-  function exportCsv() {
-    const list = loadRecords();
-    if (!list.length) { status('No hay registros guardados', true); return; }
-    const now = new Date();
-    const pad = function (n) { return String(n).padStart(2, '0'); };
-    const name = 'registros_diligencias_' + now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) +
-      '_' + pad(now.getHours()) + pad(now.getMinutes()) + '.csv';
-    saveFile(new TextEncoder().encode(toCsv(list)), name, 'text/csv');
-    status('CSV exportado: ' + list.length + ' registros');
-  }
-
-  function importCsv() {
-    csvDestino = 'registros';
-    if (bridge && bridge.pickCsv) { bridge.pickCsv(); return; }
-    $('csvFile').click();
-  }
-
-  // ---- Word ----
-
-  function safeName(s) {
-    return (s || 'sin_numero').replace(/[\\/:*?"<>|\s]+/g, '_');
-  }
-
-  function base64ToBytes(b64) {
-    const bin = atob(b64);
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
-  }
-
-  // Modo de la diligencia elegida en el menú: 'dilig384' o 'completo'.
-  let modoDoc = 'dilig384';
-
-  async function generate() {
-    const rec = readRecord();
-    try {
-      const env = { JSZip: window.JSZip, DOMParser: window.DOMParser, XMLSerializer: window.XMLSerializer };
-      if (modoDoc === 'completo') {
-        const data = Object.assign({}, leerLib(KEY_UNI, {}), toDocData(rec));
-        const result = await window.DiligenciasFill.buildCompleto(env, base64ToBytes(window.TEMPLATE_COMPLETO_B64),
-          base64ToBytes(window.TEMPLATE_B64), data);
-        saveFile(result.bytes, 'Dilig384_COMPLETO_' + safeName(rec.atestado) + '_' + safeName(rec.nif) + '.docx',
-          'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-        status('Documento COMPLETO generado');
-        return;
-      }
-      const template = base64ToBytes(window.TEMPLATE_B64);
-      const result = await window.DiligenciasFill.buildDocx(env, template, toDocData(rec));
-      $('imboxTxt').value = result.imbox;
-      $('sigoTxt').value = result.sigo;
-      $('out').classList.remove('hidden');
-      saveFile(result.bytes, 'Diligencias_' + safeName(rec.atestado) + '.docx',
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-      status('Documento generado');
-    } catch (e) {
-      status(String(e.message || e), true);
-    }
-  }
-
-  function copyText(text) {
-    if (bridge && bridge.copyText) { bridge.copyText(text); status('Copiado'); return; }
-    const ta = document.createElement('textarea');
-    ta.value = text; document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); status('Copiado'); } catch (e) { status('No se pudo copiar', true); }
-    ta.remove();
-  }
-
-  function blankRecord() {
-    return {
-      tipoDoc: 'DNI', sexo: 'H', calidad: 'denunciado', letrado: 'no', juzgado: '', spJpt: '',
-      provInstr: '', provPenal: '', titularMismo: 'SI', der1: 'NO', der2: 'SI', der3: 'NO', der4: 'NO', der5: 'NO', der6: 'NO',
-      ant1: 'No comprobado.', ant2: 'No constan.', ant3: 'No constan.', ant4: 'No constan.', ant5: 'No constan.', ant6: 'No constan datos en vigor en las bases de datos de Policía Nacional, Mossos d’escuadra, Ertzaintza y Policía Foral de Navarra.'
-    };
-  }
-
-  // Abre el formulario en blanco (registro nuevo).
-  function nuevoRegistro() {
-    currentId = null;
-    setVolver('registros');
-    writeRecord(blankRecord());
-    $('out').classList.add('hidden');
-    mostrar('pantallaForm');
-  }
-
-  function clearForm() {
-    if (!confirm('¿Limpiar el formulario? Los registros guardados no se borran.')) return;
-    currentId = null;
-    writeRecord(blankRecord());
-    document.querySelectorAll('#f input, #f select, #f textarea').forEach(function (el) {
-      if (el.type === 'radio' || el.type === 'checkbox' || el.type === 'hidden') return;
-      if (el.tagName === 'SELECT') return;
-      el.value = '';
-    });
-    $('juzgado').value = '';
-    $('spjpt').value = '';
-    $('provInstr').value = '';
-    $('provPenal').value = '';
-    $('out').classList.add('hidden');
-    refreshVisibility();
-  }
-
-  // Muestra solo los campos de cada documento: carretera o COMPLETO.
-  function aplicarModo() {
-    document.body.classList.toggle('modo-carretera', modoDoc !== 'completo');
-  }
-
-  function mostrarRegistros() {
-    aplicarModo();
-    renderRecords();
-    mostrar('pantallaRegistros');
-  }
-
-
-  // ---- Biblioteca de investigados y vehículos (independientes y enlazables) ----
-  // Investigado: identificado por su NIF. Vehículo: identificado por su matrícula.
-  // Vínculo: relación varios a varios entre ambos.
-  const KEY_INV = 'diligencias.investigados';
-  const KEY_VEH = 'diligencias.vehiculos';
-  const KEY_VIN = 'diligencias.vinculos';
-  const KEY_UNI = 'diligencias.unidad';
-  const UNI_FIELDS = ['unidadDenominacion', 'unidadGrupo', 'unidadPostal', 'unidadPostal2', 'unidadTel', 'unidadTel2', 'unidadFax', 'unidadCorreo'];
-  const INV_FIELDS = ['nombre', 'sexo', 'tipoDoc', 'nif', 'fnac', 'lnac', 'padres', 'domicilio', 'telefono', 'correo'];
-
-  function leerLib(key, defecto) {
-    try {
-      const v = JSON.parse(localStorage.getItem(key) || 'null');
-      return v === null ? defecto : v;
-    } catch (e) { return defecto; }
-  }
-  function guardarLib(key, valor) {
-    try { localStorage.setItem(key, JSON.stringify(valor)); return true; }
-    catch (e) { status('No se pudo guardar en este dispositivo: ' + e.message, true); return false; }
-  }
-  function claveNif(s) { return String(s || '').trim().toUpperCase(); }
-  function claveMatricula(s) { return String(s || '').trim().toUpperCase().replace(/\s+/g, ''); }
-  function texto(t, cls) {
-    const el = document.createElement('div');
-    el.textContent = t;
-    if (cls) el.className = cls;
-    return el;
-  }
-  function opcion(valor, etiqueta) {
-    const o = document.createElement('option');
-    o.value = valor; o.textContent = etiqueta;
-    return o;
-  }
-
-  function guardarInvestigado() {
-    const rec = readRecord();
-    const nif = claveNif(rec.nif);
-    if (!nif) return status('Escribe el NIF o NIE del investigado para guardarlo', true);
-    const inv = leerLib(KEY_INV, {});
-    const esNuevo = !inv[nif];
-    if (esNuevo && !rec.atestado) return status('Escribe el número de atestado: el investigado nuevo se guarda dentro de ese atestado', true);
-    const dato = {};
-    INV_FIELDS.forEach(function (k) { dato[k] = rec[k] || ''; });
-    dato.nif = nif;
-    inv[nif] = dato;
-    if (!guardarLib(KEY_INV, inv)) return;
-    if (rec.atestado) {
-      const at = leerAtBoxes();
-      if (at.inv.indexOf(nif) < 0) at.inv.push(nif);
-      renderAtBoxes(at);
-    }
-    refrescarSelectores();
-    status('Investigado guardado: ' + (dato.nombre || nif) + (rec.atestado ? ' (atestado ' + rec.atestado + ')' : ''));
-  }
-
-  function cargarInvestigado(nif) {
-    const dato = leerLib(KEY_INV, {})[nif];
-    if (!dato) return status('No encuentro ese investigado', true);
-    const rec = readRecord();
-    INV_FIELDS.forEach(function (k) { rec[k] = dato[k] || ''; });
-    writeRecord(rec);
-    status('Investigado cargado');
-  }
-
-  // Marca y modelo juntos solo para mostrarlos en listas.
-  function etiquetaVeh(v) {
-    return [v.vehMarca, v.vehModelo].filter(Boolean).join(' ');
-  }
-  // Datos del vehículo guardado (las versiones antiguas solo tenían "vehiculo" junto).
-  function aplicarVehiculo(rec, dato) {
-    rec.vehTipo = dato.vehTipo || '';
-    rec.vehColor = dato.vehColor || '';
-    rec.vehMarca = dato.vehMarca || dato.vehiculo || '';
-    rec.vehModelo = dato.vehModelo || '';
-  }
-
-  function guardarVehiculo() {
-    const rec = readRecord();
-    const mat = claveMatricula(rec.matricula);
-    if (!mat) return status('Escribe la matrícula para guardar el vehículo', true);
-    const veh = leerLib(KEY_VEH, {});
-    veh[mat] = { matricula: mat, vehiculo: etiquetaVeh(rec), vehTipo: rec.vehTipo || '', vehMarca: rec.vehMarca || '', vehModelo: rec.vehModelo || '', vehColor: rec.vehColor || '' };
-    if (!guardarLib(KEY_VEH, veh)) return;
-    if (rec.atestado) {
-      const at = leerAtBoxes();
-      if (at.veh.indexOf(mat) < 0) at.veh.push(mat);
-      renderAtBoxes(at);
-    }
-    refrescarSelectores();
-    status('Vehículo guardado: ' + mat);
-  }
-
-  function cargarVehiculo(mat) {
-    const dato = leerLib(KEY_VEH, {})[mat];
-    if (!dato) return status('No encuentro ese vehículo', true);
-    const rec = readRecord();
-    rec.matricula = dato.matricula;
-    aplicarVehiculo(rec, dato);
-    writeRecord(rec);
-    status('Vehículo cargado');
-  }
-
-  // Investigados y vehículos que forman parte del atestado (casillas en el formulario).
-  function leerMarcados(name) {
-    return Array.prototype.slice.call(document.querySelectorAll('input[name=' + name + ']:checked'))
-      .map(function (c) { return c.value; });
-  }
-  function leerAtBoxes() { return { inv: leerMarcados('atInv'), veh: leerMarcados('atVeh') }; }
-
-  function renderAtBoxes(sel) {
-    const box = $('atBox');
-    if (!box) return;
-    box.innerHTML = '';
-    const inv = leerLib(KEY_INV, {});
-    const veh = leerLib(KEY_VEH, {});
-    const grupo = function (titulo, datos, name, marcados, etiqueta) {
-      box.appendChild(texto(titulo, 'subtit'));
-      const claves = Object.keys(datos).sort();
-      if (!claves.length) box.appendChild(texto('No hay ninguno guardado en Datos guardados.', 'hint'));
-      claves.forEach(function (k) {
-        const lab = document.createElement('label');
-        lab.className = 'check';
-        const cb = document.createElement('input');
-        cb.type = 'checkbox'; cb.name = name; cb.value = k;
-        cb.checked = marcados.indexOf(k) >= 0;
-        lab.appendChild(cb);
-        lab.appendChild(document.createTextNode(' ' + etiqueta(k, datos[k])));
-        box.appendChild(lab);
-      });
-    };
-    grupo('Investigados del atestado', inv, 'atInv', sel.inv || [], function (k, d) {
-      return (d.nombre || '(sin nombre)') + ' · ' + k;
-    });
-    grupo('Vehículos del atestado', veh, 'atVeh', sel.veh || [], function (k, d) {
-      return k + (d.vehiculo ? ' · ' + d.vehiculo : '');
-    });
-  }
-
-  // Desplegable de investigados: si el atestado tiene investigados marcados, solo muestra esos.
-  // Desplegable de investigados: solo los que están marcados en este atestado.
-  function refrescarSelectorInvestigados() {
-    const inv = leerLib(KEY_INV, {});
-    const marcados = leerAtBoxes().inv;
-    const selI = $('selInvestigado');
-    selI.innerHTML = '';
-    selI.appendChild(opcion('', marcados.length ? '— Selecciona —' : '— Ninguno en este atestado —'));
-    Object.keys(inv).filter(function (nif) {
-      return marcados.indexOf(nif) >= 0;
-    }).sort().forEach(function (nif) {
-      selI.appendChild(opcion(nif, (inv[nif].nombre || '(sin nombre)') + ' · ' + nif));
-    });
-  }
-
-  function refrescarSelectores() {
-    renderAtBoxes(leerAtBoxes());
-    refrescarSelectorInvestigados();
-    const inv = leerLib(KEY_INV, {});
-    const veh = leerLib(KEY_VEH, {});
-    const selV = $('selVehiculo');
-    selV.innerHTML = '';
-    selV.appendChild(opcion('', '— Selecciona —'));
-    Object.keys(veh).sort().forEach(function (m) {
-      selV.appendChild(opcion(m, m + (veh[m].vehiculo ? ' · ' + veh[m].vehiculo : '')));
-    });
-  }
-
-  function vinculos() { return leerLib(KEY_VIN, []); }
-  function estaVinculado(nif, mat) {
-    return vinculos().some(function (v) { return v.nif === nif && v.matricula === mat; });
-  }
-  function alternarVinculo(nif, mat, activo) {
-    const lista = vinculos().filter(function (v) { return !(v.nif === nif && v.matricula === mat); });
-    if (activo) lista.push({ nif: nif, matricula: mat });
-    guardarLib(KEY_VIN, lista);
-    renderDatos();
-  }
-
-  function boton(etiqueta, fn, cls) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = etiqueta;
-    if (cls) b.className = cls;
-    b.addEventListener('click', fn);
-    return b;
-  }
-
-  function atestadosDeInvestigado(nif) {
-    return loadRecords().filter(function (r) {
-      return (r.atInv || '').split('|').indexOf(nif) >= 0;
-    }).map(function (r) { return r.atestado || '(sin número)'; });
-  }
-
-  function renderDatos() {
-    const inv = leerLib(KEY_INV, {});
-    const veh = leerLib(KEY_VEH, {});
-    const niv = Object.keys(inv).sort();
-    const nvh = Object.keys(veh).sort();
-    $('nInvestigados').textContent = niv.length;
-    $('nVehiculos').textContent = nvh.length;
-
-    const lI = $('listaInvestigados');
-    lI.innerHTML = '';
-    if (!niv.length) lI.appendChild(texto('No hay investigados guardados.', 'hint'));
-    niv.forEach(function (nif) {
-      const box = document.createElement('div');
-      box.className = 'item';
-      box.appendChild(texto((inv[nif].nombre || '(sin nombre)') + ' · ' + nif, 'titulo'));
-      const ates = atestadosDeInvestigado(nif);
-      box.appendChild(texto('Atestados: ' + (ates.length ? ates.join(', ') : 'ninguno'), 'hint'));
-      box.appendChild(texto('Vehículos vinculados:', 'hint'));
-      if (!nvh.length) box.appendChild(texto('Guarda primero algún vehículo.', 'hint'));
-      nvh.forEach(function (m) {
-        const lab = document.createElement('label');
-        lab.className = 'check';
-        const cb = document.createElement('input');
-        cb.type = 'checkbox';
-        cb.checked = estaVinculado(nif, m);
-        cb.addEventListener('change', function () { alternarVinculo(nif, m, cb.checked); });
-        lab.appendChild(cb);
-        lab.appendChild(document.createTextNode(' ' + m + (veh[m].vehiculo ? ' · ' + veh[m].vehiculo : '')));
-        box.appendChild(lab);
-      });
-      box.appendChild(boton('Editar investigado', function () { abrirEnFormulario('investigado', nif); }));
-      box.appendChild(boton('Borrar investigado', function () {
-        if (!confirm('¿Borrar este investigado y sus vínculos?')) return;
-        const i2 = leerLib(KEY_INV, {});
-        delete i2[nif];
-        guardarLib(KEY_INV, i2);
-        guardarLib(KEY_VIN, vinculos().filter(function (v) { return v.nif !== nif; }));
-        refrescarSelectores();
-        renderDatos();
-      }, 'secondary'));
-      lI.appendChild(box);
-    });
-
-    const lV = $('listaVehiculos');
-    lV.innerHTML = '';
-    if (!nvh.length) lV.appendChild(texto('No hay vehículos guardados.', 'hint'));
-    nvh.forEach(function (m) {
-      const box = document.createElement('div');
-      box.className = 'item';
-      box.appendChild(texto(m + (veh[m].vehiculo ? ' · ' + veh[m].vehiculo : ''), 'titulo'));
-      const personas = vinculos().filter(function (v) { return v.matricula === m; })
-        .map(function (v) { return (inv[v.nif] && inv[v.nif].nombre) || v.nif; });
-      box.appendChild(texto(personas.length ? 'Investigados vinculados: ' + personas.join(', ') : 'Sin investigados vinculados (márcalo en la lista de investigados).', 'hint'));
-      box.appendChild(boton('Editar vehículo', function () { abrirEnFormulario('vehiculo', m); }));
-      box.appendChild(boton('Borrar vehículo', function () {
-        if (!confirm('¿Borrar este vehículo y sus vínculos?')) return;
-        const v2 = leerLib(KEY_VEH, {});
-        delete v2[m];
-        guardarLib(KEY_VEH, v2);
-        guardarLib(KEY_VIN, vinculos().filter(function (v) { return v.matricula !== m; }));
-        refrescarSelectores();
-        renderDatos();
-      }, 'secondary'));
-      lV.appendChild(box);
-    });
-  }
-
-  // Abre el formulario con los datos de un investigado o vehículo guardado (para editarlos).
-  function abrirEnFormulario(tipo, clave) {
-    currentId = null;
-    const rec = blankRecord();
-    if (tipo === 'investigado') {
-      const dato = leerLib(KEY_INV, {})[clave];
-      if (!dato) return status('No encuentro ese investigado', true);
-      INV_FIELDS.forEach(function (k) { rec[k] = dato[k] || ''; });
-    } else {
-      const dato = leerLib(KEY_VEH, {})[clave];
-      if (!dato) return status('No encuentro ese vehículo', true);
-      rec.matricula = dato.matricula;
-      aplicarVehiculo(rec, dato);
-    }
-    writeRecord(rec);
-    setVolver('datos');
-    mostrar('pantallaForm');
-  }
-
-  // Abre el formulario en blanco desde Datos guardados.
-  function formularioEnBlancoDesdeDatos() {
-    currentId = null;
-    writeRecord(blankRecord());
-    $('out').classList.add('hidden');
-    setVolver('datos');
-    mostrar('pantallaForm');
-  }
-
-  // Botón "← ..." del formulario: vuelve a donde se abrió.
-  function setVolver(destino) {
-    volverA = destino;
-    $('btnVolverMenu').textContent = destino === 'datos' ? '← Datos guardados' : '← Registros';
-  }
-  function volverDesdeFormulario() {
-    if (volverA === 'datos') mostrarDatos();
-    else mostrarRegistros();
-  }
-
-  // Datos de la unidad: se escriben una vez y se reutilizan en todos los documentos.
-  function cargarUnidad() {
-    const uni = leerLib(KEY_UNI, {});
-    UNI_FIELDS.forEach(function (k) { $(k).value = uni[k] || ''; });
-  }
-  function guardarUnidad() {
-    const uni = {};
-    UNI_FIELDS.forEach(function (k) { uni[k] = $(k).value.trim(); });
-    if (!guardarLib(KEY_UNI, uni)) return;
-    status('Datos de la unidad guardados');
-  }
-
-  function mostrarDatos() {
-    cargarUnidad();
-    refrescarSelectores();
-    renderDatos();
-    mostrar('pantallaDatos');
-  }
-
-
-  // ---- Exportar e importar la biblioteca (investigados, vehículos y vínculos) en un CSV ----
-  const LIB_FIELDS = ['tipo', 'nif', 'matricula', 'nombre', 'sexo', 'tipoDoc', 'fnac', 'lnac', 'padres', 'domicilio', 'telefono', 'correo', 'unidadDenominacion', 'unidadGrupo', 'unidadPostal', 'unidadPostal2', 'unidadTel', 'unidadTel2', 'unidadFax', 'unidadCorreo'];
-
   function exportLibrary() {
+    const ate = leerLib(KEY_ATE, {});
     const inv = leerLib(KEY_INV, {});
     const veh = leerLib(KEY_VEH, {});
+    const uni = leerLib(KEY_UNI, null);
     const filas = [];
-    Object.keys(inv).sort().forEach(function (nif) {
-      const f = { tipo: 'INVESTIGADO' };
-      INV_FIELDS.forEach(function (k) { f[k] = inv[nif][k] || ''; });
-      f.nif = nif;
+    ordenAtestados(ate).forEach(function (a) {
+      const f = { tipo: 'ATESTADO', personas: a.personas.join('|'), vehiculos: a.vehiculos.join('|') };
+      ATE_FIELDS.forEach(function (k) { f[k] = a[k] || ''; });
       filas.push(f);
     });
-    Object.keys(veh).sort().forEach(function (m) {
-      filas.push({ tipo: 'VEHICULO', matricula: m, vehiculo: veh[m].vehiculo || '' });
+    Object.keys(inv).sort().forEach(function (nif) {
+      const f = { tipo: 'PERSONA' };
+      INV_FIELDS.forEach(function (k) { f[k] = inv[nif][k] || ''; });
+      filas.push(f);
     });
-    vinculos().forEach(function (v) { filas.push({ tipo: 'VINCULO', nif: v.nif, matricula: v.matricula }); });
-    const uni = leerLib(KEY_UNI, null);
+    Object.keys(veh).sort().forEach(function (mat) {
+      const f = { tipo: 'VEHICULO' };
+      VEH_FIELDS.forEach(function (k) { f[k] = veh[mat][k] || ''; });
+      filas.push(f);
+    });
     if (uni) filas.push(Object.assign({ tipo: 'UNIDAD' }, uni));
     if (!filas.length) return status('No hay datos guardados', true);
     const lines = [LIB_FIELDS.join(';')];
@@ -788,7 +621,7 @@
     const name = 'biblioteca_diligencias_' + now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) +
       '_' + pad(now.getHours()) + pad(now.getMinutes()) + '.csv';
     saveFile(new TextEncoder().encode('﻿' + lines.join('\r\n') + '\r\n'), name, 'text/csv');
-    status('Biblioteca exportada: ' + filas.length + ' filas');
+    status('Exportado: ' + filas.length + ' filas');
   }
 
   function importLibText(text) {
@@ -796,60 +629,57 @@
     if (rows.length < 2) return status('El CSV no tiene datos', true);
     const header = rows[0].map(function (h) { return h.trim(); });
     if (header.indexOf('tipo') < 0) return status('Ese CSV no es de la biblioteca (falta la columna tipo)', true);
+    const ate = leerLib(KEY_ATE, {});
     const inv = leerLib(KEY_INV, {});
     const veh = leerLib(KEY_VEH, {});
-    const vin = vinculos();
-    let ni = 0, nv = 0, nl = 0;
+    let na = 0, ni = 0, nv = 0, uniImp = false;
     rows.slice(1).forEach(function (cells) {
       const f = {};
       LIB_FIELDS.forEach(function (k) {
         const i = header.indexOf(k);
         f[k] = i >= 0 && cells[i] != null ? cells[i].trim() : '';
       });
-      if (f.tipo === 'INVESTIGADO' && f.nif) {
+      if (f.tipo === 'ATESTADO' && f.atestado) {
+        const a = {};
+        ATE_FIELDS.forEach(function (k) { a[k] = f[k]; });
+        a.personas = f.personas ? f.personas.split('|').filter(Boolean).map(claveNif) : [];
+        a.vehiculos = f.vehiculos ? f.vehiculos.split('|').filter(Boolean).map(claveMatricula) : [];
+        ate[f.atestado] = a; na++;
+      } else if ((f.tipo === 'PERSONA' || f.tipo === 'INVESTIGADO') && f.nif) {
         const nif = claveNif(f.nif);
         const d = {};
         INV_FIELDS.forEach(function (k) { d[k] = f[k] || ''; });
         d.nif = nif;
         inv[nif] = d; ni++;
       } else if (f.tipo === 'VEHICULO' && f.matricula) {
-        const m = claveMatricula(f.matricula);
-        veh[m] = { matricula: m, vehiculo: f.vehiculo || '' }; nv++;
-      } else if (f.tipo === 'VINCULO' && f.nif && f.matricula) {
-        const nif = claveNif(f.nif), m = claveMatricula(f.matricula);
-        if (!vin.some(function (v) { return v.nif === nif && v.matricula === m; })) { vin.push({ nif: nif, matricula: m }); nl++; }
-      }
-    });
-    let uniImp = false;
-    rows.slice(1).forEach(function (cells) {
-      const i = header.indexOf('tipo');
-      if (cells[i] && cells[i].trim() === 'UNIDAD') {
+        const mat = claveMatricula(f.matricula);
+        const d = {};
+        VEH_FIELDS.forEach(function (k) { d[k] = f[k] || ''; });
+        d.matricula = mat;
+        veh[mat] = d; nv++;
+      } else if (f.tipo === 'UNIDAD') {
         const uni = {};
-        UNI_FIELDS.forEach(function (k) {
-          const j = header.indexOf(k);
-          uni[k] = j >= 0 && cells[j] != null ? cells[j].trim() : '';
-        });
+        UNI_FIELDS.forEach(function (k) { uni[k] = f[k] || ''; });
         guardarLib(KEY_UNI, uni); uniImp = true;
       }
     });
-    if (guardarLib(KEY_INV, inv) && guardarLib(KEY_VEH, veh) && guardarLib(KEY_VIN, vin)) {
-      refrescarSelectores();
+    if (guardarLib(KEY_ATE, ate) && guardarLib(KEY_INV, inv) && guardarLib(KEY_VEH, veh)) {
+      refrescarRegistros();
+      refrescarSelectoresForm();
       renderDatos();
       cargarUnidad();
       if (uniImp) status('Datos de la unidad importados');
-      status('Importados: ' + ni + ' investigados, ' + nv + ' vehículos, ' + nl + ' vínculos');
+      status('Importados: ' + na + ' atestados, ' + ni + ' personas, ' + nv + ' vehículos');
     }
   }
 
-  let csvDestino = 'registros';
-  function importarBiblioteca() {
-    csvDestino = 'biblioteca';
+  function elegirCsv() {
     if (bridge && bridge.pickCsv) { bridge.pickCsv(); return; }
     $('libFile').click();
   }
 
   // Llamado desde la app Android cuando el usuario elige un CSV.
-  window.onCsvLoaded = function (text) { if (csvDestino === 'biblioteca') importLibText(text); else importCsvText(text); };
+  window.onCsvLoaded = function (text) { importLibText(text); };
 
   function mostrarError(e) {
     const box = $('errorBox');
@@ -864,46 +694,41 @@
     $('btnVolverInicio').addEventListener('click', function () { mostrar('pantallaInicio'); });
     $('btnDilig384').addEventListener('click', function () { modoDoc = 'dilig384'; mostrarRegistros(); });
     $('btnDilig384C').addEventListener('click', function () { modoDoc = 'completo'; mostrarRegistros(); });
-    aplicarModo();
     $('btnVolverMenuR').addEventListener('click', function () { mostrar('pantallaMenu'); });
+    $('btnAbrirAtestado').addEventListener('click', function () { if (val('selAtestado')) abrirAtestado(val('selAtestado')); });
+    $('btnNuevoAtestado').addEventListener('click', crearAtestado);
+    $('exportCsv').addEventListener('click', exportLibrary);
+    $('importCsv').addEventListener('click', elegirCsv);
     $('btnVolverMenu').addEventListener('click', volverDesdeFormulario);
-    $('btnExportLib').addEventListener('click', exportLibrary);
-    $('btnImportLib').addEventListener('click', importarBiblioteca);
-    $('btnNuevoForm').addEventListener('click', formularioEnBlancoDesdeDatos);
-    $('btnGuardarUnidad').addEventListener('click', guardarUnidad);
-    $('titularMismo').addEventListener('change', refreshVisibility);
     $('btnDatos').addEventListener('click', mostrarDatos);
     $('btnVolverMenuD').addEventListener('click', function () { mostrar('pantallaMenu'); });
+    $('btnExportLib').addEventListener('click', exportLibrary);
+    $('btnImportLib').addEventListener('click', elegirCsv);
+    $('btnGuardarUnidad').addEventListener('click', guardarUnidad);
+    aplicarModo();
     mostrar('pantallaInicio');
 
     try {
       fillProvincias();
       renderDerechos();
-      renderRecords();
+      migrarRegistros();
       refreshVisibility();
       $('f').addEventListener('change', refreshVisibility);
-      $('btnNuevo').addEventListener('click', nuevoRegistro);
-      $('btnGuardarInv').addEventListener('click', guardarInvestigado);
-      $('btnGuardarVeh').addEventListener('click', guardarVehiculo);
-      $('selInvestigado').addEventListener('change', function (ev) { if (ev.target.value) cargarInvestigado(ev.target.value); ev.target.value = ''; });
+      $('atestado').addEventListener('change', refrescarSelectoresForm);
+      $('selInvestigado').addEventListener('change', function (ev) { if (ev.target.value) cargarPersona(ev.target.value); ev.target.value = ''; });
       $('selVehiculo').addEventListener('change', function (ev) { if (ev.target.value) cargarVehiculo(ev.target.value); ev.target.value = ''; });
-      refrescarSelectores();
       $('generate').addEventListener('click', generate);
-      $('save').addEventListener('click', saveCurrent);
       $('clear').addEventListener('click', clearForm);
-      $('exportCsv').addEventListener('click', exportCsv);
-      $('importCsv').addEventListener('click', importCsv);
+      $('copyImbox').addEventListener('click', function () { copyText($('imboxTxt').value); });
+      $('copySigo').addEventListener('click', function () { copyText($('sigoTxt').value); });
       $('csvFile').addEventListener('change', function (ev) {
         const file = ev.target.files && ev.target.files[0];
         if (!file) return;
         const reader = new FileReader();
-        reader.onload = function () { importCsvText(String(reader.result)); };
+        reader.onload = function () { importLibText(String(reader.result)); };
         reader.readAsText(file, 'UTF-8');
         ev.target.value = '';
       });
-      $('copyImbox').addEventListener('click', function () { copyText($('imboxTxt').value); });
-      $('copySigo').addEventListener('click', function () { copyText($('sigoTxt').value); });
-      $('atBox').addEventListener('change', refrescarSelectorInvestigados);
       $('libFile').addEventListener('change', function (ev) {
         const file = ev.target.files && ev.target.files[0];
         if (!file) return;
@@ -912,6 +737,7 @@
         reader.readAsText(file, 'UTF-8');
         ev.target.value = '';
       });
+      refrescarRegistros();
     } catch (e) {
       mostrarError(e);
     }

@@ -97,26 +97,36 @@
   <button class="big alt" id="btnDatos" type="button">Datos guardados</button>
   <h2>Selecciona el documento</h2>
   <button class="big" id="btnDilig384" type="button">Dilig. 384 carretera</button>
-  <button class="big" id="btnDilig384C" type="button">Dilig 384 COMPLETO</button>
+  <button class="big" id="btnDilig384C" type="button">Atestado 384 completo</button>
 </section>
 
-<!-- 3. Registros: cargar, borrar o crear -->
+<!-- 3. Atestados: abrir uno guardado o crear uno nuevo -->
 <section id="pantallaRegistros" class="hidden">
 <header>
   <button type="button" id="btnVolverMenuR">← Menú</button>
-  <h1>Registros</h1>
+  <h1>Atestados</h1>
 </header>
 <main>
   <fieldset>
-    <legend>Registros guardados (<span id="nRegistros">0</span>)</legend>
-    <p class="hint">Se guardan solo en este dispositivo. Exporta el CSV para llevarlos a la base.</p>
-    <button type="button" class="primary" id="btnNuevo">Nuevo registro</button>
-    <div class="row" style="margin-top:8px">
+    <legend>Abrir atestado guardado (<span id="nAtestadosR">0</span>)</legend>
+    <label for="selAtestado">Nº de atestado · fecha y hora</label>
+    <select id="selAtestado"></select>
+    <button type="button" class="primary" id="btnAbrirAtestado">Abrir atestado</button>
+  </fieldset>
+  <fieldset>
+    <legend>Nuevo atestado</legend>
+    <label for="nuevoAtestado">Nº de atestado</label>
+    <input id="nuevoAtestado">
+    <button type="button" class="primary" id="btnNuevoAtestado">Crear y abrir</button>
+  </fieldset>
+  <fieldset>
+    <legend>Biblioteca en CSV</legend>
+    <p class="hint">Exporta o importa atestados, personas, vehículos y datos de la unidad.</p>
+    <div class="row">
       <button type="button" class="secondary" id="exportCsv">Exportar CSV</button>
       <button type="button" class="secondary" id="importCsv">Importar CSV</button>
     </div>
     <input type="file" id="csvFile" accept=".csv,text/csv" class="hidden">
-    <div id="listaRegistros"></div>
   </fieldset>
 </main>
 </section>
@@ -150,16 +160,20 @@
   </details>
   <fieldset>
     <legend>Acciones</legend>
-    <button type="button" class="primary" id="btnNuevoForm">Abrir formulario en blanco</button>
-    <div class="row" style="margin-top:8px">
+    <div class="row">
       <button type="button" class="secondary" id="btnExportLib">Exportar biblioteca</button>
       <button type="button" class="secondary" id="btnImportLib">Importar biblioteca</button>
     </div>
     <input type="file" id="libFile" accept=".csv,text/csv" class="hidden">
   </fieldset>
   <fieldset>
-    <legend>Investigados (<span id="nInvestigados">0</span>)</legend>
-    <p class="hint">Identificados por NIF/NIE. Marca los vehículos que tiene vinculados.</p>
+    <legend>Atestados (<span id="nAtestados">0</span>)</legend>
+    <p class="hint">Los datos se modifican en los formularios. Aquí solo puedes borrarlos.</p>
+    <div id="listaAtestados"></div>
+  </fieldset>
+  <fieldset>
+    <legend>Personas (<span id="nInvestigados">0</span>)</legend>
+    <p class="hint">Identificadas por NIF/NIE.</p>
     <div id="listaInvestigados"></div>
   </fieldset>
   <fieldset>
@@ -173,21 +187,16 @@
 <!-- 4. Formulario de diligencias -->
 <section id="pantallaForm" class="hidden">
 <header>
-  <button type="button" id="btnVolverMenu">← Registros</button>
-  <h1>Dilig. 384 carretera</h1>
+  <button type="button" id="btnVolverMenu">← Atestados</button>
+  <h1 id="tituloForm">Dilig. 384 carretera</h1>
 </header>
 <main>
 <form id="f" autocomplete="off" onsubmit="return false">
 
-  <fieldset>
-    <legend>Personas y vehículos de este atestado</legend>
-    <p class="hint">Marca los investigados y vehículos que forman parte de este atestado. Se guardan con el registro.</p>
-    <div id="atBox"></div>
-  </fieldset>
 
   <fieldset>
     <legend>Atestado y actuación</legend>
-    <label for="atestado">Nº de atestado (Diligencias)</label>
+    <label for="atestado">Nº de atestado</label>
     <input id="atestado">
     <div class="row">
       <div><label for="instructor">Instructor (TIP)</label><input id="instructor"></div>
@@ -219,7 +228,7 @@
 
   <fieldset>
     <legend>Investigado</legend>
-    <label for="selInvestigado">Cargar investigado del atestado</label>
+    <label for="selInvestigado">Persona del atestado</label>
     <select id="selInvestigado"></select>
     <label for="nombre">Nombre y apellidos</label>
     <input id="nombre">
@@ -246,7 +255,6 @@
       <div><label for="telefono">Teléfono/s</label><input id="telefono" inputmode="tel"></div>
       <div><label for="correo">Correo electrónico</label><input id="correo" inputmode="email"></div>
     </div>
-    <button type="button" class="secondary" id="btnGuardarInv">Guardar investigado</button>
     <input type="hidden" id="calidad" value="denunciado">
     <input type="hidden" id="letrado" value="no">
     <input type="hidden" id="letradoNombre">
@@ -289,7 +297,7 @@
 
   <fieldset>
     <legend>Vehículo e inmovilización</legend>
-    <label for="selVehiculo">Cargar vehículo guardado</label>
+    <label for="selVehiculo">Vehículo del atestado</label>
     <select id="selVehiculo"></select>
     <label for="matricula">Matrícula</label>
     <input id="matricula">
@@ -316,7 +324,6 @@
       <input id="titTelefono" inputmode="tel">
     </div>
     </div>
-    <button type="button" class="secondary" id="btnGuardarVeh">Guardar vehículo</button>
     <div class="row">
       <div><label for="horaInmov">Hora de inmovilización</label><input id="horaInmov" type="time"></div>
       <div><label for="inmoGrua">Grúa</label><input id="inmoGrua"></div>
@@ -391,7 +398,6 @@
 </main>
 <div class="bar">
   <button type="button" class="secondary" id="clear">Limpiar</button>
-  <button type="button" class="secondary" id="save">Guardar</button>
   <button type="button" class="primary" id="generate">Word</button>
 </div>
 </section>

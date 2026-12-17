@@ -223,7 +223,7 @@
   function validate(d) {
     const errors = [];
     const req = {
-      atestado: 'Nº de atestado (Diligencias)', instructor: 'Instructor (TIP)', secretario: 'Secretario (TIP)',
+      atestado: 'Nº de atestado', instructor: 'Instructor (TIP)', secretario: 'Secretario (TIP)',
       nombre: 'Nombre y apellidos', nif: 'NIF/NIE/documento', fechaHechos: 'Fecha de los hechos',
       horaHechos: 'Hora de los hechos', lugar: 'Lugar de los hechos', municipio: 'Término municipal',
       juzgadoN: 'Nº de plaza (Sección de Instrucción)', vehiculo: 'Vehículo'
