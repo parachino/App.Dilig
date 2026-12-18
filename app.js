@@ -44,7 +44,8 @@
   ];
 
   // Datos que pertenecen a cada entidad guardada.
-  const ATE_FIELDS = ['atestado', 'instructor', 'secretario', 'fechaHechos', 'horaHechos', 'lugar', 'municipio', 'juzgado', 'juzgadoN', 'provInstr', 'diaJRSD', 'horaJRSD'];
+  const ATE_FIELDS = ['atestado', 'instructor', 'secretario', 'fechaHechos', 'horaHechos', 'lugar', 'municipio', 'juzgado', 'juzgadoN', 'provInstr', 'diaJRSD', 'horaJRSD',
+    'delitos', 'spJpt', 'spExp', 'spDesde', 'spHasta', 'provPenal', 'rjPlaza', 'rjEjecutoria', 'rjDesde', 'rjHasta'];
   const INV_FIELDS = ['nombre', 'sexo', 'tipoDoc', 'nif', 'fnac', 'lnac', 'padres', 'domicilio', 'telefono', 'correo',
     'permClase', 'permJpt', 'permFecha', 'permValidez', 'permRestr',
     'horaLectura', 'horaEnterado',
@@ -70,12 +71,14 @@
   const bridge = window.AndroidBridge || null;
   let modoDoc = 'dilig384';
 
+  let statusTimer = null;
   function status(msg, isError) {
     const el = $('status');
     el.textContent = msg;
     el.className = isError ? 'error' : '';
     el.style.display = msg ? 'block' : 'none';
-    if (msg && !isError) setTimeout(function () { el.style.display = 'none'; }, 4000);
+    clearTimeout(statusTimer);
+    if (msg) statusTimer = setTimeout(function () { el.style.display = 'none'; }, 5000);
   }
 
   function fillProvincias() {
@@ -150,7 +153,7 @@
       .map(function (c) { return c.value; }).join('|');
     for (let i = 1; i <= 6; i++) rec['der' + i] = $('der' + i).value;
     rec.calidad = 'denunciado';
-    rec.titularMismo = $('titularMismo').checked ? 'SI' : '';
+    rec.titularMismo = $('titularMismo').value === 'NO' ? 'NO' : 'SI';
     return rec;
   }
 
@@ -158,7 +161,7 @@
     TEXT_KEYS.forEach(function (k) { $(formId(k)).value = rec[k] || ''; });
     $('provInstr').value = rec.provInstr || '';
     $('provPenal').value = rec.provPenal || '';
-    $('titularMismo').checked = rec.titularMismo !== undefined ? rec.titularMismo === 'SI' : true;
+    $('titularMismo').value = rec.titularMismo === 'NO' ? 'NO' : 'SI';
     $('spjpt').value = rec.spJpt || '';
     document.querySelectorAll('input[name=tipoDoc]').forEach(function (r) { r.checked = r.value === (rec.tipoDoc || 'DNI'); });
     document.querySelectorAll('input[name=sexo]').forEach(function (r) { r.checked = r.value === (rec.sexo || 'H'); });
@@ -186,7 +189,7 @@
 
   function refreshVisibility() {
     const delitos = Array.prototype.slice.call(document.querySelectorAll('input[name=delito]:checked')).map(function (c) { return c.value; });
-    $('titBox').classList.toggle('hidden', $('titularMismo').checked);
+    $('titBox').classList.toggle('hidden', $('titularMismo').value !== 'NO');
     $('spBox').classList.toggle('hidden', delitos.indexOf('P') < 0);
     $('rjBox').classList.toggle('hidden', delitos.indexOf('J') < 0);
   }
@@ -685,6 +688,7 @@
     const box = $('errorBox');
     box.textContent = 'Error: ' + (e && e.message ? e.message : e);
     box.style.display = 'block';
+    setTimeout(function () { box.style.display = 'none'; }, 5000);
   }
 
   function init() {
